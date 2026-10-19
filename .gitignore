@@ -1,0 +1,10 @@
+build
+docs/mynote.md
+docs
+test
+test-hand
+
+sim
+sim-debug
+*.bin
+*.out
