@@ -18,8 +18,14 @@ static void load_config(const char *path, initializer_list<pair<const char*, T*>
         // strip comment & use istringstream to parse key & value
         istringstream iss(line.substr(0, line.find('#')));
         string k;
+        if (!(iss >> k)) continue;      // blank or comment-only line
+
         uint64_t v;
-        if (!(iss >> k >> setbase(0) >> v)) continue;   // setbase(0): accepts 20 or 0x80
+        string junk;
+        if (!(iss >> setbase(0) >> v) || (iss >> junk)) {      // setbase(0): accepts 20 or 0x80
+            fprintf(stderr, "%s: bad value for '%s'\n", path, k.c_str());   // parse failed error line
+            continue;
+        }
 
         bool found_key = false;
         for (auto &[key, val] : keys) {
