@@ -21,7 +21,7 @@ static const char *fname[32] = {
 
 bool Debugger::prompt(const Decoded &d) {
     string cmd;
-    print_instr(cerr, d, pc);   // print current instruction (begin at first instruction)
+    cerr << pc << ":\t"; print_instr(cerr, d, pc);   // pc:     <curr_instr>
     while (true) {
         cerr << "(sim) ";                                   // prompt on stderr: keeps the trace on stdout clean
         if (!getline(cin, cmd) || cmd == "q" || cmd == "quit") return false; // Ctrl-D   → quit
@@ -105,7 +105,7 @@ bool Debugger::prompt(const Decoded &d) {
         }
         else if (cmd == "h") {      // "h"  → help docs
             cerr <<
-                "enter                     | execute and print next instruction\n"
+                "enter                     | execute and print next pc & instruction\n"
                 "`c`                       | continue, no step\n"
                 "`until pc <addr>`         | run until just before specified pc, cleared when hit\n"
                 "`until mem <addr> <val>`  | run until word dmem[addr] == val, cleared when hit\n"

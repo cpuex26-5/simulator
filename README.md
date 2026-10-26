@@ -24,7 +24,7 @@
 ### Debug features
 | command | do |
 | :-- | :-- |
-| enter                     | execute and print next instruction |
+| enter                     | execute and print next pc & instruction |
 | `c`                       | continue, no step |
 | `until pc <addr>`         | run until just before specified pc, cleared when hit |
 | `until mem <addr> <val>`  | run until word dmem[addr] == val, cleared when hit |
