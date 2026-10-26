@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <getopt.h>
 #include <stdlib.h>
+#include <iostream>
 #include "sim.hpp"
 #include "loader.hpp"
 #include "decode.hpp"
@@ -74,7 +75,10 @@ int main(int argc, char **argv)
     if (opt.log) { log.f.open(logpath); if (!log.f) { perror(logpath); return 1; } }    // open logpath for log
 
     // main execution loop
+    uint64_t instr_count = 0;
     while (!halted) { // loop: fetch -> decode -> debug -> execute -> stats -> log
+        instr_count++;
+
         // fetch
         if (pc >> 2 >= IMEM_WORDS) { fprintf(stderr, "pc out of IMEM: 0x%08x\n", pc); break; }
         uint32_t inst = imem[pc >> 2];
@@ -93,6 +97,16 @@ int main(int argc, char **argv)
         if (opt.timing) timing.account(d, info);
 
         // log all execution (instruction and memory write) to specified path in [--log[=PATH]]
-        if (opt.log) log.commit(d, info, timing.cycle);
+        if (opt.log) log.commit(d, info, timing.b);
     }
+
+    // Stat Report
+    double cache_hit_rate = opt.timing ? 100 * (double)timing.cache.hits / (double)timing.cache.tick : 0;
+
+    cerr << "\n\n"
+    "==== Stat Report ====\n" << left
+    << setw(16) << "instr count" << instr_count << "\n"      // no miss branch counted
+    << setw(16) << "cycle count" << timing.e[WB] << "\n"     // 0 if opt.timing is false
+    << setw(16) << "cache rate" << timing.cache.hits << " / " << timing.cache.tick << " = " << cache_hit_rate << " %\n"
+    ;
 }

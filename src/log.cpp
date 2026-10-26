@@ -198,7 +198,14 @@ void print_commit(ostream &os, Decoded d, ExecInfo info) {
     os << "\n";
 }
 
-void Log::commit(Decoded d, ExecInfo info, uint64_t cycle) {
+void print_timing(ostream &os, uint64_t b[5]) {
+    for (int i=0; i<5; i++) os << setw(6) << b[i];
+    os << "\n";
+}
+
+void Log::commit(Decoded d, ExecInfo info, uint64_t b[5]) {
     print_instr(f, d, info.pc);
     print_commit(f, d, info);
+    if (b[4]) print_timing(f, b);
+    f << "\n";
 }

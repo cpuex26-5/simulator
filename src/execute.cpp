@@ -85,8 +85,8 @@ ExecInfo execute(const Decoded& d) {
     case Op::BGEU: info.taken = (a >= b);                   break;
 
     // ---- jumps: target computed from a (read before rd is written; rd may equal rs1) ----
-    case Op::JALR: next_pc = (a + d.imm) & ~1u; reg[d.rd] = pc + 4; info.taken = true; break;
-    case Op::JAL:  next_pc = pc + d.imm;        reg[d.rd] = pc + 4; info.taken = true; break;
+    case Op::JALR: next_pc = (a + d.imm) & ~1u; reg[d.rd] = pc + 4; break;
+    case Op::JAL:  next_pc = pc + d.imm;        reg[d.rd] = pc + 4; break;
 
     // ---- RV32F subset ----
     case Op::FADD:  freg[d.rd] = fpu_fadd(fa, fb);  break;
@@ -120,10 +120,10 @@ ExecInfo execute(const Decoded& d) {
         break;
     }
 
-    if (info.taken && d.op != Op::JAL && d.op != Op::JALR)
-        next_pc = pc + d.imm;                                         // branch target
+    if (info.taken)
+        next_pc = pc + d.imm;       // branch target
 
-    reg[0] = 0;                                                       // x0 is hardwired to 0
+    reg[0] = 0;                     // x0 is hardwired to 0
     pc = next_pc;
     return info;
 }

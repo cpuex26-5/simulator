@@ -37,11 +37,12 @@ static void load_config(const char *path, initializer_list<pair<const char*, T*>
 
 TimingConfig::TimingConfig() {
     load_config<uint64_t>(TIME_CONFIG_PATH, {
-        {"lat_load", &lat_load}, {"lat_store", &lat_store}, {"lat_alu", &lat_alu},
+        {"lat_IF", &lat_IF}, {"lat_ID", &lat_ID}, {"lat_alu", &lat_alu},
+        {"lat_mem", &lat_mem}, {"lat_WB", &lat_WB},
         {"lat_fadd", &lat_fadd}, {"lat_fmul", &lat_fmul},
         {"lat_fdiv", &lat_fdiv}, {"lat_fsqrt", &lat_fsqrt},
         {"lat_fcmp", &lat_fcmp}, {"lat_fcvt", &lat_fcvt}, {"lat_fmv", &lat_fmv},
-        {"miss_penalty", &miss_penalty}, {"branch_penalty", &branch_penalty}
+        {"miss_penalty", &miss_penalty}, {"forward", &forward}
     });
 }
 
