@@ -1,3 +1,19 @@
+**Contents**
+- [How to use](#how-to-use)
+  - [RISC-V Assembler](#risc-v-assembler)
+  - [Output location](#output-location)
+  - [Debug features](#debug-features)
+  - [Register names](#register-names)
+- [Timing Model](#timing-model)
+  - [Basic conditions](#basic-conditions)
+  - [Ready-separated case (only with forwarding)](#ready-separated-case-only-with-forwarding)
+  - [Latency each stage](#latency-each-stage)
+  - [Written reg is ready when:](#written-reg-is-ready-when)
+  - [Branch prediction / Next instruction cycle starts at:](#branch-prediction--next-instruction-cycle-starts-at)
+  - [Forwarding Handled](#forwarding-handled) requirements for hardware (?)
+  - [Config](#config)
+
+
 ## How to use
 `make`, then run the following at `sim/`:
 ```
@@ -12,7 +28,7 @@
 | -l, --log[=FILE]  | write trace to FILE, default to trace.log |
 | -h, --help        | show this help and exit |
 
-**Reminder:** `--log FILE` does not work here.
+**Reminder:** `--log FILE` does not work here. Use `--log=FILE` or `-lFILE`.
 
 ### RISC-V Assembler
 
@@ -47,8 +63,9 @@ Note: Current `watch` and `awatch` do not stop at the current instruction.
 
 ```
 4:      addi x3, x3, -872
-(sim)                       // <- here the above instruction is not yet executed. enter to execute pc=4, then print instruction pc=8
+(sim) 
 ```
+Here, the above instruction (`pc=4`) was not yet executed. Enter to execute `pc=4`, then print instruction `pc=8`.
 
 ### Register names
 Followed the RISC-V register naming:
@@ -68,3 +85,85 @@ static const char *fname[32] = {
     "fs8", "fs9", "fs10", "fs11", "ft8", "ft9", "ft10", "ft11",
 };
 ```
+
+
+## Timing Model
+
+### Basic conditions
+```
+b[s] = max(e[s-1], pb[s+1]);            // previous instruction must leave that stage already
+b[EX] = max(e[ID], pb[MEM], ready);     // all operands must be ready (except store)
+e[s] = b[s] + lat;
+```
+
+### Ready-separated case (only with forwarding)
+```
+store instr:    EX needs rs1,   MEM needs rs2       <= load->store with same reg data (rs2) can forward MEM->MEM
+b[EX] = max(e[ID], pb[MEM], ready[rs1])
+b[MEM] = max(e[EX], pb[WB], ready[rs2])
+```
+
+### Latency each stage
+| Stage | Latency |
+| :-- | :-- |
+| IF | `lat_IF` |
+| ID | `lat_ID` |
+| EX | int: `lat_alu` / fpu `lat_fadd`, `lat_fmul`, etc. |
+| MEM | load/store `lat_mem + miss_penalty`, else `1` |
+| WB | `lat_WB` |
+
+### Written reg is ready when:
+| case | ready |
+| :-- | :-- |
+| load                  | `e[MEM]` |
+| non-load              | `e[EX]` |
+| if no forwarding, all | `e[WB]` |
+
+### Branch prediction / Next instruction cycle starts at:
+- conditional branch
+    - miss:             `e[EX]`
+    - correct taken:    `e[ID]`
+    - correct untaken:  `b[IF] + 1`
+- JAL:  `e[ID]`
+- JALR: `e[EX]`
+- else: `b[IF] + 1`
+
+Note: In case that 'taken' is predicted, normally it will have to resolve destination in ID and costs 1 cycle stall,
+unless we add BTB (branch target buffer), a table in IF that maps a pc to its last target (calculated last time).
+
+### Forwarding Handled
+| #     | Path (hardware)                               | Producer → Consumer       | Bubbles   | Examples |
+| :-- | :-- | :-- | :-- | :-- |
+| 1     | EX→EX (EX/MEM register → EX input)            | EX result → input EX          | 0         | `add x5`→`add.. x5` |
+| 2     | MEM→EX (MEM/WB register → EX input)           | load → EX                     | 1         | `lw x5`→`add.. x5` |
+| 2b    | MEM→EX, non-load                              | EX/load → EX (2 instr later)  | 0         | same with 1. and 2. with one unrelated instruction between |
+| 3     | MEM→MEM (MEM/WB register → store-data input)  | load → store data             | 0         | `lw x5`→`sw x5` `flw f1`→`fsw f1` |
+| 3b    | EX→MEM                                        | EX result → store data        | 0         | `add x5`→`sw x5` |
+| 4     | WB→ID (reg written in the first half of the cycle, read in the second) | any → read in ID | 2 (no forwarding) | `ready = e[WB]`; the consumer's EX starts at `e[WB]` |
+
+Note for row 4: (even when no forwarding, the model does this forwarding)
+```
+cycle    0   1   2   3   4   5   6
+add x5   IF  ID  EX  MEM WB
+add ..x5     IF  ID  --  --  EX  MEM     ready[x5] = e[WB] = 5
+```
+This is for model behaviour description. Real hardware build can focus only 1~3.
+
+### Config
+`config/timing.cfg` (missing keys keep defaults in `config.hpp`)
+| key | val |
+| :-- | :-- |
+| `lat_IF`       | 1 |
+| `lat_ID`       | 1 |
+| `lat_alu`      | 1 |
+| `lat_mem`      | 1 |
+| `lat_WB`       | 1 |
+| `lat_fadd`     | 2 |
+| `lat_fmul`     | 3 |
+| `lat_fdiv`     | 10 |
+| `lat_fsqrt`    | 10 |
+| `lat_fcmp`     | 1 |
+| `lat_fcvt`     | 2 |
+| `lat_fmv`      | 1 |
+| `miss_penalty` | 20 |
+| `forward`      | 1 |
