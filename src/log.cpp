@@ -199,6 +199,6 @@ void print_commit(ostream &os, Decoded d, ExecInfo info) {
 }
 
 void Log::commit(Decoded d, ExecInfo info, uint64_t cycle) {
-    print_instr(cout, d, info.pc);
-    print_commit(cout, d, info);
+    print_instr(f, d, info.pc);
+    print_commit(f, d, info);
 }

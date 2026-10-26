@@ -23,9 +23,9 @@ data:       initial data — float constants, global arrays, strings
 //     reg[HP] = HEAP_BASE;    // heap pointer (MinCaml uses one for closures and arrays)
 // }
 
-void loader(char* path) {
+bool loader(const char* path) {
     FILE *f = fopen(path, "rb");
-    if (!f) { perror(path); exit(1); }
+    if (!f) { perror(path); return false; }
     size_t n = fread(dmem, 1, DMEM_BYTES, f);           // whole image -> data memory (begin at 0x0)
     fclose(f);
     memcpy((uint8_t *)imem, dmem,
@@ -34,4 +34,5 @@ void loader(char* path) {
     pc = ENTRY;
     reg[SP] = STACK_TOP;
     reg[HP] = HEAP_BASE;
+    return true;
 }

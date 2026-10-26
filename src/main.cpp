@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <getopt.h>
 #include <stdlib.h>
 #include "sim.hpp"
 #include "loader.hpp"
@@ -15,17 +16,64 @@ uint8_t *dmem;                      // data: dmem = calloc(DMEM_BYTES, 1);
 uint32_t reg[32], freg[32], pc;
 bool halted;
 
+static void usage(const char *prog, FILE *out) {
+    fprintf(out,
+        "Usage: %s [OPTIONS] FILE\n"
+        "Run FILE in the simulator.\n"
+        "\n"
+        "Options:\n"
+        "  -t, --timing       count cycle timing\n"
+        "  -d, --debug        interactive debug mode\n"
+        "  -l, --log[=FILE]   write trace to FILE, default to trace.log\n"
+        "  -h, --help         show this help and exit\n",
+        prog);
+}
+
 int main(int argc, char **argv)
 {
     Timing timing;
     Log log;
-    OptConfig opt;              // config in opt.cfg
+    OptConfig opt;              // default config in opt.cfg
     Debugger dbg;
 
     dmem = (uint8_t*) calloc(DMEM_BYTES, 1);
-    if (argc < 2) { fprintf(stderr, "usage: %s <program.bin>\n", argv[0]); exit(1); }
-    loader(argv[1]);
 
+    // execution mode
+    static struct option longopts[] = {
+        // name     has_arg            flag  val
+        {"timing",  no_argument,       NULL, 't'},
+        {"debug",   no_argument,       NULL, 'd'},
+        {"log",     optional_argument, NULL, 'l'},
+        {"help",    no_argument,       NULL, 'h'},
+
+        // {"fast",    no_argument,  &opt.mode,  1},
+        // {"slow",    no_argument,  &opt.mode,  2},
+        // --fast → mode = 1, --slow → mode = 2, last one wins  [if needed in future]
+
+        {0, 0, 0, 0}    // end marker, required
+    };
+
+    int c;
+    const char *logpath = "trace.log";
+    while ((c = getopt_long(argc, argv, "tdl::h", longopts, NULL)) != -1) {
+        switch (c) {
+        case 't': opt.timing = true; break;
+        case 'd': opt.debug = true; break;
+        case 'l': opt.log = true; logpath = optarg ? optarg : "trace.log"; break;
+        case 'h': usage(argv[0], stdout); return 0;
+        default:  usage(argv[0], stderr); return 1;     // '?' = unknown flag, error already printed
+        }
+    }
+    if (optind >= argc) { usage(argv[0], stderr); return 1; }
+    const char *path = argv[optind];        // first non-flag argument
+
+    // program loader
+    if (!loader(path)) return 1;
+
+    // open log file
+    if (opt.log) { log.f.open(logpath); if (!log.f) { perror(logpath); return 1; } }    // open logpath for log
+
+    // main execution loop
     while (!halted) { // loop: fetch -> decode -> debug -> execute -> stats -> log
         // fetch
         if (pc >> 2 >= IMEM_WORDS) { fprintf(stderr, "pc out of IMEM: 0x%08x\n", pc); break; }
@@ -44,8 +92,7 @@ int main(int argc, char **argv)
         // stats count: cycle, cache hit rate
         if (opt.timing) timing.account(d, info);
 
-        // log all execution (instruction and memory write) to cout
-        // use: ./sim fib.bin > trace.log
+        // log all execution (instruction and memory write) to specified path in [--log[=PATH]]
         if (opt.log) log.commit(d, info, timing.cycle);
     }
 }

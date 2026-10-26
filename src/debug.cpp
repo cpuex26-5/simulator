@@ -103,8 +103,18 @@ bool Debugger::prompt(const Decoded &d) {
                 // fa0 : 0x3fc00000 (           1.5)  fa1 : 0x00000000 (             0)
             }
         }
-        else if (cmd == "h") {      // "h"  → help docs    TODO: write help
-            cerr << "help mode: nothing I can help you now. Waiting for an update.\n";
+        else if (cmd == "h") {      // "h"  → help docs
+            cerr <<
+                "enter                     | execute and print next instruction\n"
+                "`c`                       | continue, no step\n"
+                "`until pc <addr>`         | run until just before specified pc, cleared when hit\n"
+                "`until mem <addr> <val>`  | run until word dmem[addr] == val, cleared when hit\n"
+                "`watch <addr>`            | stop just before a store touches addr, not cleared when hit, one at a time\n"
+                "`awatch <addr>`           | stop just before a load or store touches addr, not cleared when hit, one at a time\n"
+                "`r`                       | dump all 32 reg[], 4 per row\n"
+                "`f`                       | dump all 32 freg[], bit + float value, 2 per row\n"
+                "`h`                       | help docs\n"
+                "`q`, Ctrl-D               | quit\n";
         }
         else if (cmd.rfind("Who are you? ", 0) == 0) cerr << "Who are you?\n";
         else cerr << "unknown command\n";
