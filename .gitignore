@@ -1,10 +1,10 @@
-build
-docs/mynote.md
-docs
-test
-test-hand
+.vscode/
+build/
+notes/
+test-hand/
 
 sim
 sim-debug
 *.bin
+*.log
 *.out
