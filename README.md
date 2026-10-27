@@ -14,15 +14,7 @@
   - [Config](#config)
 
 
-## assembly (.s) -> .bin
-
-Run the following at `sim/`:
-```
-./test/asb-riscv/asmtobin.sh loop.s           # → loop.bin (.S also works, runs the C preprocessor)
-./test/asb-riscv/asmtobin.sh ../x/foo.s       # works on other folders; output lands beside foo.s
-```
-
-## Simulator - Usage
+## How to use
 `make`, then run the following at `sim/`:
 ```
 ./sim [OPTIONS] prog.bin
