@@ -14,7 +14,15 @@
   - [Config](#config)
 
 
-## How to use
+## assembly (.s) -> .bin
+
+Run the following at `sim/`:
+```
+./test/asb-riscv/asmtobin.sh loop.s           # → loop.bin (.S also works, runs the C preprocessor)
+./test/asb-riscv/asmtobin.sh ../x/foo.s       # works on other folders; output lands beside foo.s
+```
+
+## Simulator - Usage
 `make`, then run the following at `sim/`:
 ```
 ./sim [OPTIONS] prog.bin
@@ -147,7 +155,7 @@ cycle    0   1   2   3   4   5   6
 add x5   IF  ID  EX  MEM WB
 add ..x5     IF  ID  --  --  EX  MEM     ready[x5] = e[WB] = 5
 ```
-This is for model behaviour description. Real hardware build can focus only 1~3.
+This is for model behaviour description. **Real hardware build can focus only 1~3.**
 
 ### Config
 `config/timing.cfg` (missing keys keep defaults in `config.hpp`)
