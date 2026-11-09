@@ -10,6 +10,7 @@
 #include "timing.hpp"
 #include "log.hpp"
 #include "debug.hpp"
+#include "mmio.hpp"
 using namespace std;
 
 uint32_t imem[IMEM_WORDS];          // program instruction memory
@@ -26,6 +27,8 @@ static void usage(const char *prog, FILE *out) {
         "  -t, --timing       count cycle timing\n"
         "  -d, --debug        interactive debug mode\n"
         "  -l, --log[=FILE]   write trace to FILE, default to trace.log\n"
+        "  -i, --input FILE   UART input (RX) from FILE, default: no input\n"
+        "  -o, --output FILE  UART output (TX) to FILE, default: stdout\n"
         "  -h, --help         show this help and exit\n",
         prog);
 }
@@ -45,6 +48,8 @@ int main(int argc, char **argv)
         {"timing",  no_argument,       NULL, 't'},
         {"debug",   no_argument,       NULL, 'd'},
         {"log",     optional_argument, NULL, 'l'},
+        {"input",   required_argument, NULL, 'i'},
+        {"output",  required_argument, NULL, 'o'},
         {"help",    no_argument,       NULL, 'h'},
 
         // {"fast",    no_argument,  &opt.mode,  1},
@@ -56,17 +61,23 @@ int main(int argc, char **argv)
 
     int c;
     const char *logpath = "trace.log";
-    while ((c = getopt_long(argc, argv, "tdl::h", longopts, NULL)) != -1) {
+    const char *inpath = nullptr, *outpath = nullptr;   // nullptr = default (see usage)
+    while ((c = getopt_long(argc, argv, "tdl::i:o:h", longopts, NULL)) != -1) {
         switch (c) {
         case 't': opt.timing = true; break;
         case 'd': opt.debug = true; break;
         case 'l': opt.log = true; logpath = optarg ? optarg : "trace.log"; break;
+        case 'i': inpath = optarg; break;
+        case 'o': outpath = optarg; break;
         case 'h': usage(argv[0], stdout); return 0;
         default:  usage(argv[0], stderr); return 1;     // '?' = unknown flag, error already printed
         }
     }
     if (optind >= argc) { usage(argv[0], stderr); return 1; }
     const char *path = argv[optind];        // first non-flag argument
+
+    // Open MMIO
+    if (!mmio_init(inpath, outpath)) return 1;
 
     // program loader
     if (!loader(path)) return 1;
@@ -99,6 +110,9 @@ int main(int argc, char **argv)
         // log all execution (instruction and memory write) to specified path in [--log[=PATH]]
         if (opt.log) log.commit(d, info, timing.b);
     }
+
+    // Close MMIO
+    mmio_close();
 
     // Stat Report
     double cache_hit_rate = opt.timing ? 100 * (double)timing.cache.hits / (double)timing.cache.tick : 0;

@@ -157,9 +157,18 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     if (Op::SB <= d.op && d.op <= Op::SW) b[MEM] = std::max({e[EX], pb[WB], ready[d.rs2]});   // load->store with same rs2 can forwarding MEM->MEM (int)
     else if (d.op == Op::FSW) b[MEM] = std::max({e[EX], pb[WB], fready[d.rs2]});              // load->store with same rs2 can forwarding MEM->MEM (fpu)
     else b[MEM] = std::max(e[EX], pb[WB]);
-    if (info.is_mem && !cache.access(info.mem_addr))    // cache miss
-        e[MEM] = b[MEM] + cfg.lat_mem + cfg.miss_penalty;
-    else if (info.is_mem) e[MEM] = b[MEM] + cfg.lat_mem;    // cache hit
+    if (info.is_mem) {
+        if (info.mem_addr == UART_TX_DATA && Op::SB <= d.op && d.op <= Op::SW) {   // TX store: core stalls until UART idle (no TX FIFO)
+            b[MEM] = std::max(b[MEM], tx_busy_until);
+            e[MEM] = b[MEM] + cfg.lat_mmio;
+            tx_busy_until = e[MEM] + cfg.uart_tx_cycles;  // start + 8 data + stop bits
+        }
+        else if (info.mem_addr >= 0xffff0000)   // MMIO 
+            e[MEM] = b[MEM] + cfg.lat_mmio;
+        else if (!cache.access(info.mem_addr))  // cache miss
+            e[MEM] = b[MEM] + cfg.lat_mem + cfg.miss_penalty;
+        else e[MEM] = b[MEM] + cfg.lat_mem;     // cache hit
+    }
     else e[MEM] = b[MEM] + 1;       // not MEM, just pass through
 
     // 5. WB

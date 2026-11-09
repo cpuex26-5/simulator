@@ -9,6 +9,12 @@
 #define SP 2                        // RISC-V convention: x2 = sp
 #define HP 3                        // TODO: team's heap-pointer register
 
+// UART & 7seg (MMIO)
+#define UART_TX_DATA 0xffff0000     // write: bits [7:0]
+#define UART_RX_DATA 0xffff0004     // read: bits [7:0]
+#define UART_STATUS 0xffff0008      // read: bits [3:0] = {RX_OVERRUN, RX_ERROR, TX_READY, RX_VALID}
+#define SEVENSEG_DATA 0xffff0010    // write: bits [31:0]
+
 #define ENTRY 0x00000000
 
 enum class Op : uint8_t {

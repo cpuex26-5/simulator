@@ -26,6 +26,8 @@
 | -t, --timing      | count cycle timing |
 | -d, --debug       | interactive debug mode |
 | -l, --log[=FILE]  | write trace to FILE, default to trace.log |
+| -i, --input FILE  | UART input (RX) from FILE, default: no input |
+| -o, --output FILE | UART output (TX) to FILE, default: stdout |
 | -h, --help        | show this help and exit |
 
 **Reminder:** `--log FILE` does not work here. Use `--log=FILE` or `-lFILE`.
@@ -39,11 +41,34 @@ Usage:
 ```
 
 ### Output location
-| source | output to |
-| :-- | :-- |
-| program output    | cout |
-| debug             | cerr |
-| log               | trace.log or optional specified path |
+| source | input | output |
+| :-- | :-- | :-- |
+| UART              | `-i FILE` (none if omitted) | `-o FILE` or stdout |
+| 7seg              | -     | cerr (output when written) |
+| debug             | cin   | cerr |
+| log               | -     | optional specified path or trace.log  |
+| stat report       | -     | cerr |
+
+UART input is never stdin: stdin carries debugger commands (`-d`). Without `-i`, RX_VALID stays 0, and a program that keeps polling for input halts with a message.
+UART files are opened in binary mode, so a PPM written via TX is byte-exact. stdout carries only the program's UART output:
+```
+./sim -i contest.bin -o output.ppm prog.bin
+./sim prog.bin > output.ppm
+```
+`contest.bin` = `contest.sld` converted to binary the way `server.py` sends it (run in `cpuex-v1.6/server/`):
+```
+python3 -c "from reader import data_reader; open('contest.bin','wb').write(data_reader('contest.sld'))"
+```
+
+### MMIO
+| address | name | access | sim |
+| :-- | :-- | :-- | :-- |
+| `0xffff_0000` | UART_TX_DATA  | write [7:0]  | byte to `-o` file / stdout |
+| `0xffff_0004` | UART_RX_DATA  | read [7:0]   | next byte of `-i` file |
+| `0xffff_0008` | UART_STATUS   | read [3:0]   | bit0 RX_VALID, bit1 TX_READY (always 1), bit2 RX_ERROR / bit3 RX_OVERRUN (always 0) |
+| `0xffff_0010` | SEVENSEG_DATA | write [31:0] | printed to cerr |
+
+Same map as team `fpu-memory/mmio/mmio_controller.sv`. Any other `0xffff_xxxx` access, or the wrong direction, halts with `MMIO: invalid load/store` (the actual board ignores it).
 
 ### Debug features
 | command | do |
@@ -109,7 +134,7 @@ b[MEM] = max(e[EX], pb[WB], ready[rs2])
 | IF | `lat_IF` |
 | ID | `lat_ID` |
 | EX | int: `lat_alu` / fpu `lat_fadd`, `lat_fmul`, etc. |
-| MEM | load/store `lat_mem + miss_penalty`, else `1` |
+| MEM | load/store `lat_mem` (+ `miss_penalty` on cache miss); MMIO `lat_mmio`, no cache; store to UART_TX_DATA first waits until the UART is idle (`uart_tx_cycles` after the previous TX store); else `1` |
 | WB | `lat_WB` |
 
 ### Written reg is ready when:
@@ -165,5 +190,7 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `lat_fcmp`     | 1 |
 | `lat_fcvt`     | 2 |
 | `lat_fmv`      | 1 |
+| `lat_mmio`     | 1 |
+| `uart_tx_cycles` | 10420 |
 | `miss_penalty` | 20 |
 | `forward`      | 1 |

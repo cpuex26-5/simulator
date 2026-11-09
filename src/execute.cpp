@@ -1,5 +1,6 @@
 #include "execute.hpp"
 #include "fpu.hpp"
+#include "mmio.hpp"
 #include <cstdio>
 #include <cstring>
 
@@ -12,7 +13,18 @@ static void mem_fault(uint32_t addr) {
     halted = true;
 }
 
+// MMIO range but not a readable/writable register for this direction
+static void mmio_fault(uint32_t addr, const char *op) {
+    fprintf(stderr, "MMIO: invalid %s at addr=0x%08x pc=0x%08x (wrong direction or unmapped)\n", op, addr, pc);
+    halted = true;
+}
+
 static uint32_t load(uint32_t addr, int bytes) {
+    switch (addr) {
+    case UART_RX_DATA:      return uart_rx();           // MMIO read bits[7:0] from uart
+    case UART_STATUS:       return uart_status();       // MMIO read 4-bit status
+    }
+    if (addr >= 0xffff0000) { mmio_fault(addr, "load"); return 0; }
     if ((uint64_t)addr + bytes > DMEM_BYTES) { mem_fault(addr); return 0; }
     uint32_t v = 0;
     std::memcpy(&v, dmem + addr, bytes);
@@ -20,6 +32,11 @@ static uint32_t load(uint32_t addr, int bytes) {
 }
 
 static void store(uint32_t addr, uint32_t v, int bytes) {
+    switch (addr) {
+    case UART_TX_DATA:      uart_tx(v & 0xff); return;     // MMIO write bits[7:0] from uart
+    case SEVENSEG_DATA:     seven_seg(v); return;          // 7seg write bits[31:0]
+    }
+    if (addr >= 0xffff0000) { mmio_fault(addr, "store"); return; }
     if ((uint64_t)addr + bytes > DMEM_BYTES) { mem_fault(addr); return; }
     std::memcpy(dmem + addr, &v, bytes);
 }

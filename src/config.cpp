@@ -42,7 +42,7 @@ TimingConfig::TimingConfig() {
         {"lat_fadd", &lat_fadd}, {"lat_fmul", &lat_fmul},
         {"lat_fdiv", &lat_fdiv}, {"lat_fsqrt", &lat_fsqrt},
         {"lat_fcmp", &lat_fcmp}, {"lat_fcvt", &lat_fcvt}, {"lat_fmv", &lat_fmv},
-        {"miss_penalty", &miss_penalty}, {"forward", &forward}
+        {"lat_mmio", &lat_mmio}, {"uart_tx_cycles", &uart_tx_cycles}, {"miss_penalty", &miss_penalty}, {"forward", &forward}
     });
 }
 

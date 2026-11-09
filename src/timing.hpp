@@ -11,6 +11,7 @@ struct Timing{
     uint64_t b[5] = {0}, e[5] = {0};            // start/end time of 5-stage
     uint64_t pb[5] = {0}, pe[5] = {0};          // previous start/end time of 5-stage
     uint64_t ready[32] = {}, fready[32] = {};
+    uint64_t tx_busy_until = 0;                 // UART TX idle from this cycle (sw to TX_DATA stalls until then)
     Branch branch;
     Cache cache;
     TimingConfig cfg;
