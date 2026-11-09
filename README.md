@@ -190,10 +190,10 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `lat_alu`      | 1 |
 | `lat_mem`      | 1 |
 | `lat_WB`       | 1 |
-| `lat_fadd`     | 2 |
-| `lat_fmul`     | 3 |
-| `lat_fdiv`     | 10 |
-| `lat_fsqrt`    | 10 |
+| `lat_fadd`     | 4 |
+| `lat_fmul`     | 2 |
+| `lat_fdiv`     | 14 |
+| `lat_fsqrt`    | 9 |
 | `lat_fcmp`     | 1 |
 | `lat_fcvt`     | 2 |
 | `lat_fmv`      | 1 |
