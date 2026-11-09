@@ -2,6 +2,7 @@
 - [How to use](#how-to-use)
   - [RISC-V Assembler](#risc-v-assembler)
   - [Output location](#output-location)
+  - [MMIO](#mmio)
   - [Debug features](#debug-features)
   - [Register names](#register-names)
 - [Timing Model](#timing-model)
@@ -145,16 +146,22 @@ b[MEM] = max(e[EX], pb[WB], ready[rs2])
 | if no forwarding, all | `e[WB]` |
 
 ### Branch prediction / Next instruction cycle starts at:
-- conditional branch
-    - miss:             `e[EX]`
-    - correct taken:    `e[ID]`
-    - correct untaken:  `b[IF] + 1`
-- JAL:  `e[ID]`
-- JALR: `e[EX]`
-- else: `b[IF] + 1`
+IF predicts the next pc; EX checks it.
+- branch / JAL / return, predicted next pc right: `b[IF] + 1` (0 bubbles)
+- branch / JAL / return, wrong:                   `e[EX]` (redirect, IF + ID flushed, 2 bubbles)
+- other JALR (never predicted):                   `e[EX]`
+- else:                                           `b[IF] + 1`
 
-Note: In case that 'taken' is predicted, normally it will have to resolve destination in ID and costs 1 cycle stall,
-unless we add BTB (branch target buffer), a table in IF that maps a pc to its last target (calculated last time).
+| part | rule |
+| :-- | :-- |
+| BTB    | 256 entries, direct-mapped, index `pc[9:2]`, tag `pc[31:10]`, holds target + kind. Miss: predict `pc + 4` |
+| PHT    | 256 x 2-bit counters, start `01`; taken if counter >= 2. Used only on BTB hit of a conditional branch |
+| Bimodal / GShare | PHT index `pc[9:2]` / `pc[9:2] ^ GHR` (last `ghr_width` branch outcomes) |
+| JAL    | BTB hit = always taken |
+| RAS    | push `pc + 4` when rd is x1/x5; pop when JALR rs1 is x1/x5. Return = popping JALR with imm 0, predicted from RAS top. Full: drop oldest |
+| update | BTB/PHT/GHR written at EX: seen by fetches from `e[EX]` (pending queue). RAS updated in program order |
+
+Stat Report prints hit rate per kind (`bp branch`, `bp jal`, `bp return`, `bp jalr`) with `-t`.
 
 ### Forwarding Handled
 | #     | Path (hardware)                               | Producer → Consumer       | Bubbles   | Examples |
@@ -194,3 +201,8 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `uart_tx_cycles` | 10420 |
 | `miss_penalty` | 20 |
 | `forward`      | 1 |
+| `bp_enable`    | 1 (0 = every branch/jump waits for EX) |
+| `use_gshare`   | 0 (0 = Bimodal, 1 = GShare) |
+| `ghr_width`    | 8 (1..8) |
+| `ras_enable`   | 1 |
+| `ras_depth`    | 32 |
