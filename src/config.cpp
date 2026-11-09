@@ -42,7 +42,9 @@ TimingConfig::TimingConfig() {
         {"lat_fadd", &lat_fadd}, {"lat_fmul", &lat_fmul},
         {"lat_fdiv", &lat_fdiv}, {"lat_fsqrt", &lat_fsqrt},
         {"lat_fcmp", &lat_fcmp}, {"lat_fcvt", &lat_fcvt}, {"lat_fmv", &lat_fmv},
-        {"lat_mmio", &lat_mmio}, {"uart_tx_cycles", &uart_tx_cycles}, {"miss_penalty", &miss_penalty}, {"forward", &forward}
+        {"lat_mmio", &lat_mmio}, {"uart_tx_cycles", &uart_tx_cycles}, {"miss_penalty", &miss_penalty}, {"forward", &forward},
+        {"bp_enable", &bp_enable}, {"use_gshare", &use_gshare}, {"ghr_width", &ghr_width},
+        {"ras_enable", &ras_enable}, {"ras_depth", &ras_depth}
     });
 }
 

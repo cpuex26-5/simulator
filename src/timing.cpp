@@ -248,17 +248,14 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     ready[0] = 0;   // x0 always ready (f0 is a normal register)
 
     // Next instr cycle, branch penalty
-    if (Op::BEQ <= d.op && d.op <= Op::BGEU) {  // conditional branch
-        bool pred = branch.predict(d, info.pc);     // branch prediction
-        branch.update(info.pc, info.taken);         // update (dynamic) prediction
-
-        if (pred != info.taken) cycle = e[EX];      // miss
-        else if (info.taken) cycle = e[ID];         // correct taken
-        else cycle = b[IF] + 1;                     // correct untaken
-    }                                           // not conditional branch
-    else if (d.op == Op::JAL) cycle = e[ID];        // JAL knows destination in ID
-    else if (d.op == Op::JALR) cycle = e[EX];       // JALR does rs1 + imm in EX
-    else cycle = b[IF] + 1;                         // no branch
+    BrKind kind = branch.classify(d);
+    if (kind == BrKind::NONE) cycle = b[IF] + 1;                    // no branch
+    else {
+        Prediction p = branch.predict(info.pc, b[IF]);              // at own IF: sees learning visible by b[IF]
+        branch.resolve(d, kind, p, info.pc, info.next_pc, info.taken, e[EX]);   // learning visible from e[EX]
+        bool hit = branch.enable && kind != BrKind::JALR && p.next_pc == info.next_pc;
+        cycle = hit ? b[IF] + 1 : e[EX];                            // right: 0 bubbles; wrong: redirect at EX (IF, ID flushed)
+    }
 
     for (int i=0; i<5; i++) pb[i] = b[i], pe[i] = e[i]; 
 }

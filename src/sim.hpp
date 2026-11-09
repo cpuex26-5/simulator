@@ -107,7 +107,7 @@ enum class Op : uint8_t {
 }; 
 
 struct Decoded  { uint32_t instr; Op op; uint8_t rd, rs1, rs2; int32_t imm; };  // output of decode()
-struct ExecInfo { bool taken, is_mem, is_store; uint32_t pc, mem_addr; };       // execution info for timing and log
+struct ExecInfo { bool taken, is_mem, is_store; uint32_t pc, mem_addr, next_pc; };  // execution info for timing and log
 
 extern uint32_t imem[IMEM_WORDS];
 extern uint8_t *dmem;

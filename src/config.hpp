@@ -13,6 +13,12 @@ struct TimingConfig{
     uint64_t uart_tx_cycles = 10420;   // UART busy per TX byte: 10 bits x 2 x CLK_PER_HALF_BIT(521)
     uint64_t miss_penalty = 20;
     uint64_t forward = 1;    // act as boolean; 0 = no forwarding
+    // branch prediction
+    uint64_t bp_enable = 1;  // 0 = every control instr waits for EX
+    uint64_t use_gshare = 0; // 0 = Bimodal, 1 = GShare
+    uint64_t ghr_width = 8;  // GShare history bits, 1..8
+    uint64_t ras_enable = 1; // return address stack
+    uint64_t ras_depth = 32; // >= 1
 
     TimingConfig();   // auto load config file (timing.cfg)
 };

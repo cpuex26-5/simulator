@@ -114,7 +114,7 @@ int main(int argc, char **argv)
     // Close MMIO
     mmio_close();
 
-    // Stat Report
+    // ---- Stat Report ----
     double cache_hit_rate = opt.timing ? 100 * (double)timing.cache.hits / (double)timing.cache.tick : 0;
 
     cerr << "\n\n"
@@ -123,4 +123,10 @@ int main(int argc, char **argv)
     << setw(16) << "cycle count" << timing.e[WB] << "\n"     // 0 if opt.timing is false
     << setw(16) << "cache rate" << timing.cache.hits << " / " << timing.cache.tick << " = " << cache_hit_rate << " %\n"
     ;
+    // branch hit rate per kind (index = BrKind)
+    const char *kind_name[5] = {"", "bp branch", "bp jal", "bp return", "bp jalr"};
+    for (int k=1; k<5; k++) {
+        uint64_t n = timing.branch.tick[k], h = timing.branch.hits[k];
+        if (n) cerr << setw(16) << kind_name[k] << h << " / " << n << " = " << 100 * (double)h / (double)n << " %\n";
+    }
 }

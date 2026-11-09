@@ -141,6 +141,7 @@ ExecInfo execute(const Decoded& d) {
         next_pc = pc + d.imm;       // branch target
 
     reg[0] = 0;                     // x0 is hardwired to 0
+    info.next_pc = next_pc;         // real next pc, checked against branch prediction
     pc = next_pc;
     return info;
 }
