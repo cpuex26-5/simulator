@@ -1,6 +1,6 @@
 # ISA
 
-Instructions the simulator decodes (`src/sim.hpp`, `enum class Op`). Layout follows Harris & Harris, *Digital Design and Computer Architecture: RISC-V Edition*, Appendix B.
+Instructions the simulator decodes (`src/sim.hpp`, `enum class Op`) and the MMIO addresses it maps (Table 3). Instruction table layout follows Harris & Harris, *Digital Design and Computer Architecture: RISC-V Edition*, Appendix B.
 
 - **imm**: signed immediate in imm<sub>11:0</sub>
 - **uimm**: 5-bit unsigned immediate in imm<sub>4:0</sub>
@@ -87,3 +87,16 @@ Instructions the simulator decodes (`src/sim.hpp`, `enum class Op`). Layout foll
 fs1, fs2, fd: floating-point registers, encoded in fields rs1, rs2, and rd. fmt: precision (single = 00<sub>2</sub>). rm: rounding mode (0 = to nearest, 1 = toward zero, 2 = down, 3 = up, 4 = to nearest (max magnitude), 7 = dynamic).
 
 All fmt is 00 (float, single precision) (.s).
+
+## Table 3 MMIO addresses
+
+MMIO (memory-mapped I/O): the program talks to devices with ordinary `lw` / `sw` at fixed addresses instead of special I/O instructions. Every address `0xffff_xxxx` goes to the MMIO devices (UART and 7-segment display), not to data memory or the cache. Same map as the team's `fpu-memory/mmio/mmio_controller.sv`.
+
+| address | name | access | description |
+| :-- | :-- | :-- | :-- |
+| `0xffff_0000` | UART_TX_DATA  | write [7:0]  | send one byte over UART |
+| `0xffff_0004` | UART_RX_DATA  | read [7:0]   | receive one byte from UART |
+| `0xffff_0008` | UART_STATUS   | read [3:0]   | UART state flags |
+| `0xffff_0010` | SEVENSEG_DATA | write [31:0] | value shown on the 7-segment display |
+
+UART_STATUS bits: bit0 RX_VALID (an unread byte is waiting), bit1 TX_READY (TX can take a new byte), bit2 RX_ERROR (framing error), bit3 RX_OVERRUN (a byte was lost).
