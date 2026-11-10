@@ -9,6 +9,7 @@ struct TimingConfig{
     uint64_t lat_IF = 1, lat_ID = 1, lat_alu = 1, lat_mem = 1, lat_WB = 1;
     uint64_t lat_fadd = 4, lat_fmul = 2, lat_fdiv = 14, lat_fsqrt = 9;     // FPU team table, week 5 (2026-11-10)
     uint64_t lat_fcmp = 1, lat_fcvt = 2, lat_fmv = 1;
+    uint64_t lat_fsgnj = 1;  // fsgnj/fsgnjn/fsgnjx (placeholder, not in FPU team table yet)
     uint64_t lat_mmio = 1;   // MMIO access (UART/7seg), bypasses cache
     uint64_t uart_tx_cycles = 10420;   // UART busy per TX byte: 10 bits x 2 x CLK_PER_HALF_BIT(521)
     uint64_t miss_penalty = 20;

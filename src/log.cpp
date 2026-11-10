@@ -95,6 +95,9 @@ void print_instr(ostream &os, Decoded d, uint32_t pc) {
     case Op::FMUL:     FR(os, "fmul.s", d);  break;
     case Op::FDIV:     FR(os, "fdiv.s", d);  break;
     case Op::FSQRT:    FF(os, "fsqrt.s", d); break;
+    case Op::FSGNJ:    FR(os, "fsgnj.s", d); break;
+    case Op::FSGNJN:   FR(os, "fsgnjn.s", d); break;
+    case Op::FSGNJX:   FR(os, "fsgnjx.s", d); break;
     case Op::FMIN:     FR(os, "fmin.s", d);  break;
     case Op::FMAX:     FR(os, "fmax.s", d);  break;
     case Op::FEQ:      FC(os, "feq.s", d);   break;
@@ -174,6 +177,9 @@ void print_commit(ostream &os, Decoded d, ExecInfo info) {
     case Op::FMUL:
     case Op::FDIV:
     case Op::FSQRT:
+    case Op::FSGNJ:
+    case Op::FSGNJN:
+    case Op::FSGNJX:
     case Op::FMIN:
     case Op::FMAX:     fw(os, d);  break;
     case Op::FEQ:

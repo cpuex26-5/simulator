@@ -173,6 +173,11 @@ Decoded decode(uint32_t instr) {
             case 0b0001000: d.op = Op::FMUL; break;
             case 0b0001100: d.op = Op::FDIV; break;
             case 0b0101100: if (rs2 == 0) d.op = Op::FSQRT; break;
+            case 0b0010000:
+                if      (funct3 == 0b000) d.op = Op::FSGNJ;
+                else if (funct3 == 0b001) d.op = Op::FSGNJN;
+                else if (funct3 == 0b010) d.op = Op::FSGNJX;
+                break;
             case 0b0010100:
                 if      (funct3 == 0b000) d.op = Op::FMIN;
                 else if (funct3 == 0b001) d.op = Op::FMAX;
@@ -210,6 +215,3 @@ Decoded decode(uint32_t instr) {
     
     return d;
 }
-
-
-// TODO: print decoded instr for log

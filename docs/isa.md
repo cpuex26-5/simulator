@@ -69,6 +69,9 @@ Instructions the simulator decodes (`src/sim.hpp`, `enum class Op`). Layout foll
 | 1010011 (83) | rm | 00010, fmt | – | R | `fmul fd, fs1, fs2` | multiply | fd = fs1 * fs2 |
 | 1010011 (83) | rm | 00011, fmt | – | R | `fdiv fd, fs1, fs2` | divide | fd = fs1 / fs2 |
 | 1010011 (83) | rm | 01011, fmt | 00000 | R | `fsqrt fd, fs1` | square root | fd = sqrt(fs1) |
+| 1010011 (83) | 000 | 00100, fmt | – | R | `fsgnj fd, fs1, fs2` | sign injection | fd = fs1, sign = sign(fs2) |
+| 1010011 (83) | 001 | 00100, fmt | – | R | `fsgnjn fd, fs1, fs2` | negate sign injection | fd = fs1, sign = -sign(fs2) |
+| 1010011 (83) | 010 | 00100, fmt | – | R | `fsgnjx fd, fs1, fs2` | xor sign injection | fd = fs1, sign = sign(fs2) ^ sign(fs1) |
 | 1010011 (83) | 000 | 00101, fmt | – | R | `fmin fd, fs1, fs2` | min | fd = min(fs1, fs2) |
 | 1010011 (83) | 001 | 00101, fmt | – | R | `fmax fd, fs1, fs2` | max | fd = max(fs1, fs2) |
 | 1010011 (83) | 010 | 10100, fmt | – | R | `feq rd, fs1, fs2` | compare = | rd = (fs1 == fs2) |
@@ -82,3 +85,5 @@ Instructions the simulator decodes (`src/sim.hpp`, `enum class Op`). Layout foll
 | 1010011 (83) | 000 | 1111000 | 00000 | R | `fmv.w.x fd, rs1` | move to f.p. register | fd = rs1 |
 
 fs1, fs2, fd: floating-point registers, encoded in fields rs1, rs2, and rd. fmt: precision (single = 00<sub>2</sub>). rm: rounding mode (0 = to nearest, 1 = toward zero, 2 = down, 3 = up, 4 = to nearest (max magnitude), 7 = dynamic).
+
+All fmt is 00 (float, single precision) (.s).

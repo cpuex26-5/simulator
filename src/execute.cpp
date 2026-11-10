@@ -111,6 +111,9 @@ ExecInfo execute(const Decoded& d) {
     case Op::FMUL:  freg[d.rd] = fpu_fmul(fa, fb);  break;
     case Op::FDIV:  freg[d.rd] = fpu_fdiv(fa, fb);  break;
     case Op::FSQRT: freg[d.rd] = fpu_fsqrt(fa);     break;
+    case Op::FSGNJ:  freg[d.rd] = fpu_fsgnj(fa, fb); break;
+    case Op::FSGNJN: freg[d.rd] = fpu_fsgnjn(fa, fb); break;
+    case Op::FSGNJX: freg[d.rd] = fpu_fsgnjx(fa, fb); break;
     case Op::FMIN:  freg[d.rd] = fpu_fmin(fa, fb);  break;
     case Op::FMAX:  freg[d.rd] = fpu_fmax(fa, fb);  break;
     case Op::FEQ:   reg[d.rd]  = fpu_feq(fa, fb);   break;   // result → integer reg

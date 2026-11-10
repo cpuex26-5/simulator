@@ -94,6 +94,9 @@ enum class Op : uint8_t {
     FSW,      // [Address]31:0 = fs2                   store float
 
     // 1010011 (83)  R-type   conversion / move
+    FSGNJ,    // fd = fs1, sign = sign(fs2)            sign injection
+    FSGNJN,   // fd = fs1, sign = -sign(fs2)           negate sign injection
+    FSGNJX,   // fd = fs1, sign = sign(fs2) ^ sign(fs1) xor sign injection
     FCVT_W_S, // rd = integer(fs1)                     convert to integer
     FCVT_S_W, // fd = float(rs1)                       convert int to float
     FMV_X_W,  // rd = fs1                              move to integer register

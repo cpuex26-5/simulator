@@ -70,6 +70,9 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     case Op::FLT:
     case Op::FLE:       ok = std::max(fready[d.rs1], fready[d.rs2]);  break;   // f, f
     case Op::FSQRT:     ok = fready[d.rs1];  break;  // f
+    case Op::FSGNJ:
+    case Op::FSGNJN:
+    case Op::FSGNJX:    ok = std::max(fready[d.rs1], fready[d.rs2]);  break;   // f, f
 
     case Op::FLW:       ok = ready[d.rs1];  break;   // x base
 
@@ -136,6 +139,9 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     case Op::FMUL:      lat = cfg.lat_fmul;  break;
     case Op::FDIV:      lat = cfg.lat_fdiv;  break;
     case Op::FSQRT:     lat = cfg.lat_fsqrt;  break;
+    case Op::FSGNJ:
+    case Op::FSGNJN:
+    case Op::FSGNJX:    lat = cfg.lat_fsgnj;  break;
     case Op::FMIN:
     case Op::FMAX:
     case Op::FEQ:
@@ -230,6 +236,9 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
         case Op::FMUL:
         case Op::FDIV:
         case Op::FSQRT:
+        case Op::FSGNJ:
+        case Op::FSGNJN:
+        case Op::FSGNJX:
         case Op::FMIN:
         case Op::FMAX:      fready[d.rd] = std::max(fready[d.rd], cfg.forward ? e[EX] : e[WB]);  break;
         case Op::FEQ:

@@ -197,6 +197,7 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `lat_fcmp`     | 1 |
 | `lat_fcvt`     | 2 |
 | `lat_fmv`      | 1 |
+| `lat_fsgnj`    | 1 |
 | `lat_mmio`     | 1 |
 | `uart_tx_cycles` | 10420 |
 | `miss_penalty` | 20 |
