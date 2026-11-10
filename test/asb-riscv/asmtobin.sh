@@ -9,7 +9,7 @@ name=${src%.*}                       # loop.s -> loop
 elf="$name.elf"
 trap 'rm -f "$elf"' EXIT             # delete the .elf on exit, even after an error
 
-riscv64-elf-gcc -march=rv32i -mabi=ilp32 -nostdlib \
+riscv64-elf-gcc -march=rv32if -mabi=ilp32 -nostdlib \
     -Wl,-Ttext=0 -Wl,--no-warn-rwx-segments \
     "$src" -o "$elf"
 riscv64-elf-objcopy -O binary "$elf" "$name.bin"
