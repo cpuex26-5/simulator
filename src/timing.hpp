@@ -12,9 +12,9 @@ struct Timing{
     uint64_t pb[5] = {0}, pe[5] = {0};          // previous start/end time of 5-stage
     uint64_t ready[32] = {}, fready[32] = {};
     uint64_t tx_busy_until = 0;                 // UART TX idle from this cycle (sw to TX_DATA stalls until then)
-    TimingConfig cfg;                           // first: branch is built from it
+    TimingConfig cfg;                           // first: branch and cache are built from it
     Branch branch{cfg};
-    Cache cache;
+    Cache cache{cfg};
 
     void account(const Decoded& d, const ExecInfo& info);
 };

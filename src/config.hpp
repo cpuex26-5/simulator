@@ -13,6 +13,10 @@ struct TimingConfig{
     uint64_t lat_mmio = 1;   // MMIO access (UART/7seg), bypasses cache
     uint64_t uart_tx_cycles = 10420;   // UART busy per TX byte: 10 bits x 2 x CLK_PER_HALF_BIT(521)
     uint64_t miss_penalty = 20;
+    // cache: team fpu-memory dcache.sv default (2026-11-16) = direct-mapped, 16 B line x 4096 = 64 KiB
+    uint64_t cache_ways = 1;         // 1 = direct-mapped
+    uint64_t cache_offset_bits = 4;  // line = 1 << offset_bits bytes
+    uint64_t cache_index_bits = 12;  // sets = 1 << index_bits (lines = sets * ways)
     uint64_t forward = 1;    // act as boolean; 0 = no forwarding
     // branch prediction
     uint64_t bp_enable = 1;  // 0 = every control instr waits for EX

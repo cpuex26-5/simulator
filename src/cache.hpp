@@ -1,24 +1,18 @@
 #pragma once            // guard: safe to include many times
 #include "sim.hpp"
+#include "config.hpp"
+#include <vector>
 
+// geometry from timing.cfg: cache_ways, cache_offset_bits, cache_index_bits
 // about 284 KiB left from imem[] (no parity bits: ~540 - 4 * 64 KiB)
-// CACHE_SIZE = 4 bytes * (1 << CACHE_INDEX_BITS) * (1 << CACHE_OFFSET_BITS) * CACHE_WAYs
-// CACHE_INDEX_BITS + CACHE_OFFSET_BITS <= 16 (1-way)
-#define CACHE_OFFSET_BITS 4                              // 16 B line
-#define CACHE_INDEX_BITS  10                             // 1024 sets
-#define CACHE_WAYS        1                              // direct-mapped
-
-#define CACHE_LINE_BYTES  (1 << CACHE_OFFSET_BITS)
-#define CACHE_SETS        (1 << CACHE_INDEX_BITS)
-#define CACHE_LINES       (CACHE_SETS * CACHE_WAYS)
-#define CACHE_BYTES       (CACHE_LINES * CACHE_LINE_BYTES) // 16 KiB
-#define CACHE_TAG_BITS    (32 - CACHE_INDEX_BITS - CACHE_OFFSET_BITS)
-
-// TODO: config cache instead?
+// cache bytes = (1 << cache_index_bits) sets * cache_ways * (1 << cache_offset_bits) B line
 struct Cache{
     struct Line { bool valid = false; uint32_t tag = 0; uint64_t last_use = 0; };
-    Line sets[CACHE_SETS][CACHE_WAYS];
+    uint32_t ways, offset_bits, index_bits;
+    uint32_t sets;                  // 1 << index_bits
+    std::vector<Line> lines;        // sets * ways, set s = lines[s * ways .. s * ways + ways - 1]
     uint64_t tick = 0, hits = 0, misses = 0;
 
+    explicit Cache(const TimingConfig& cfg);
     bool access(uint32_t addr);
 };

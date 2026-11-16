@@ -230,6 +230,9 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `lat_mmio`     | 1 |
 | `uart_tx_cycles` | 10420 |
 | `miss_penalty` | 20 |
+| `cache_ways`   | 1 (1 = direct-mapped; LRU replacement) |
+| `cache_offset_bits` | 4 (line = 1 << 4 = 16 B) |
+| `cache_index_bits`  | 12 (sets = 1 << 12; lines = sets x ways; 64 KiB, team dcache.sv default) |
 | `forward`      | 1 |
 | `bp_enable`    | 1 (0 = every branch/jump waits for EX) |
 | `use_gshare`   | 0 (0 = Bimodal, 1 = GShare) |
