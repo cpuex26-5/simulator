@@ -43,7 +43,20 @@ static void fw(ostream &os, Decoded d) { os << " f" << left << setw(2) << +d.rd 
 static void ld(ostream &os, ExecInfo info) { os << " mem "; phex(os, info.mem_addr); }
 static void st(ostream &os, ExecInfo info, uint32_t v, int bytes) { os << " mem "; phex(os, info.mem_addr); os << " "; phex(os, v & (uint32_t)((1ull << (8 * bytes)) - 1), 2 * bytes); }
 
-// instruction line, from Decoded (assembly)
+// mnemonic per Op, same order as enum class Op in sim.hpp
+static const char *opname[] = {
+    "lb", "lh", "lw", "lbu", "lhu", "addi", "slli", "slti",
+    "sltiu", "xori", "srli", "srai", "ori", "andi", "auipc", "sb",
+    "sh", "sw", "add", "sub", "sll", "slt", "sltu", "xor",
+    "srl", "sra", "or", "and", "lui", "beq", "bne", "blt",
+    "bge", "bltu", "bgeu", "jalr", "jal", "fadd.s", "fsub.s", "fmul.s",
+    "fdiv.s", "fsqrt.s", "fmin.s", "fmax.s", "feq.s", "flt.s", "fle.s", "flw",
+    "fsw", "fsgnj.s", "fsgnjn.s", "fsgnjx.s", "fcvt.w.s", "fcvt.s.w", "fmv.x.w", "fmv.w.x",
+    "fence", "ecall", "ebreak", "invalid",
+};
+static_assert(sizeof(opname) / sizeof(opname[0]) == (int)Op::INVALID + 1, "opname must list every Op");
+const char *op_name(Op op) { return opname[(int)op]; }
+
 // plain = easy read for the debug TUI:
 //   x2 = x2 + -96          x5 = mem[x2 + 12]          x5 < x6 ? 0x000001b8
 //   x5 = 100 (li)          x10 = x15 (mv)             x1 = pc + 4, goto 0x00000190
@@ -137,6 +150,7 @@ static string plain(Decoded d, uint32_t pc) {
     return "invalid " + hx(d.instr);
 }
 
+// instruction line, from Decoded (assembly)
 // clean = aligned columns for the debug TUI:
 //   addi     x2,  x2,  -96
 //   fcvt.s.w f10, x5

@@ -2,7 +2,11 @@
 #include <getopt.h>
 #include <stdlib.h>
 #include <iostream>
+#include <utility>
+#include <algorithm>
+#include <vector>
 #include <string>
+#include <cstring>
 #include "sim.hpp"
 #include "loader.hpp"
 #include "decode.hpp"
@@ -25,7 +29,8 @@ static void usage(const char *prog, FILE *out) {
         "Run FILE in the simulator.\n"
         "\n"
         "Options:\n"
-        "  -t, --timing       count cycle timing\n"
+        "  -t, --timing[=SUB] count cycle timing; SUB: sort / nosort (per-instr count order,\n"
+        "                     default: stat_sort in opt.cfg), e.g. -t=nosort\n"
         "  -d, --debug        interactive debug mode\n"
         "  -l, --log[=FILE]   write trace to FILE, default to trace.log\n"
         "  -i, --input FILE   UART input (RX) from FILE, default: no input\n"
@@ -46,7 +51,7 @@ int main(int argc, char **argv)
     // execution mode
     static struct option longopts[] = {
         // name     has_arg            flag  val
-        {"timing",  no_argument,       NULL, 't'},
+        {"timing",  optional_argument, NULL, 't'},
         {"debug",   no_argument,       NULL, 'd'},
         {"log",     optional_argument, NULL, 'l'},
         {"input",   required_argument, NULL, 'i'},
@@ -63,9 +68,24 @@ int main(int argc, char **argv)
     int c;
     const char *logpath = "trace.log";
     const char *inpath = nullptr, *outpath = nullptr;   // nullptr = default (see usage)
-    while ((c = getopt_long(argc, argv, "tdl::i:o:h", longopts, NULL)) != -1) {
+    while ((c = getopt_long(argc, argv, "t::dl::i:o:h", longopts, NULL)) != -1) {
         switch (c) {
-        case 't': opt.timing = true; break;
+        case 't': {
+            opt.timing = true;
+            if (!optarg) break;
+            // suboptions, comma separated (getsubopt): -t=nosort, -tnosort, --timing=nosort
+            char *const subopts[] = {(char *)"sort", (char *)"nosort", NULL};
+            char *s = optarg + (optarg[0] == '='), *val;   // -t=x: short option keeps the '='
+            while (*s) {
+                string tok(s, strcspn(s, ","));         // for the error message
+                switch (getsubopt(&s, subopts, &val)) {
+                case 0:  opt.stat_sort = true;  break;
+                case 1:  opt.stat_sort = false; break;
+                default: cerr << "unknown -t suboption: " << tok << "\n"; usage(argv[0], stderr); return 1;
+                }
+            }
+            break;
+        }
         case 'd': opt.debug = true; break;
         case 'l': opt.log = true; logpath = optarg ? optarg : "trace.log"; break;
         case 'i': inpath = optarg; break;
@@ -133,18 +153,43 @@ int main(int argc, char **argv)
     mmio_close();
 
     // ---- Stat Report ----
-    double cache_hit_rate = opt.timing ? 100 * (double)timing.cache.hits / (double)timing.cache.tick : 0;
-
     cerr << "\n\n"
     "==== Stat Report ====\n" << left
-    << setw(16) << "instr count" << instr_count << "\n"      // no miss branch counted
-    << setw(16) << "cycle count" << timing.e[WB] << "\n"     // 0 if opt.timing is false
-    << setw(16) << "cache rate" << timing.cache.hits << " / " << timing.cache.tick << " = " << cache_hit_rate << " %\n"
-    ;
-    // branch hit rate per kind (index = BrKind)
-    const char *kind_name[5] = {"", "bp branch", "bp jal", "bp return", "bp jalr"};
-    for (int k=1; k<5; k++) {
-        uint64_t n = timing.branch.tick[k], h = timing.branch.hits[k];
-        if (n) cerr << setw(16) << kind_name[k] << h << " / " << n << " = " << 100 * (double)h / (double)n << " %\n";
+    << setw(16) << "instr count" << instr_count << "\n";     // no miss branch counted
+
+    if (opt.timing) {   // timing stats exist only with -t
+        cerr << setw(16) << "cycle count" << timing.e[WB] << "\n";
+
+        // hit rates, "/" lined up: width = digits of the largest total
+        uint64_t most = timing.cache.tick;
+        for (int k=1; k<5; k++) most = max(most, timing.branch.tick[k]);
+        int w = (int)to_string(most).size();
+        cerr << fixed << setprecision(2);       // percentages: 2 decimals
+        auto rate = [&](const char *name, uint64_t h, uint64_t n) {
+            cerr << setw(16) << name << right << setw(w) << h << " / " << setw(w) << n
+                 << " = " << setw(6) << (n ? 100 * (double)h / (double)n : 0) << " %\n" << left;
+            // cache rate      1664 / 1686 =  98.70 %
+        };
+        rate("cache rate", timing.cache.hits, timing.cache.tick);
+        // branch hit rate per kind (index = BrKind)
+        const char *kind_name[5] = {"", "bp branch", "bp jal", "bp return", "bp jalr"};
+        for (int k=1; k<5; k++)
+            if (timing.branch.tick[k]) rate(kind_name[k], timing.branch.hits[k], timing.branch.tick[k]);
+
+        // per-instruction execution count, most executed first
+        vector<pair<uint64_t, int>> cnt;        // (count, op)
+        uint64_t sum = 0;
+        for (int o = 0; o <= (int)Op::INVALID; o++)
+            if (timing.instr_cnt[o]) { cnt.push_back({timing.instr_cnt[o], o}); sum += timing.instr_cnt[o]; }
+        if (opt.stat_sort)                      // opt.cfg stat_sort 0: keep enum order
+            sort(cnt.begin(), cnt.end(), [](auto &a, auto &b) {    // most executed first, ties in enum order
+                return a.first != b.first ? a.first > b.first : a.second < b.second;
+            });
+        cerr << "\n---- per-instr count ----\n";
+        for (auto &[n, o] : cnt) {
+            cerr << setw(16) << op_name((Op)o) << right << setw(12) << n
+                 << "  " << setw(6) << 100 * (double)n / (double)sum << " %\n" << left;
+            // addi               1234   32.31 %
+        }
     }
 }

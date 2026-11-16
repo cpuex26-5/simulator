@@ -52,6 +52,6 @@ TimingConfig::TimingConfig() {
 
 OptConfig::OptConfig() {
     load_config<bool>(OPT_CONFIG_PATH, {
-        {"timing", &timing}, {"log", &log}, {"debug", &debug}
+        {"timing", &timing}, {"log", &log}, {"debug", &debug}, {"stat_sort", &stat_sort}
     });
 }

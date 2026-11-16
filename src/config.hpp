@@ -30,6 +30,7 @@ struct TimingConfig{
 
 struct OptConfig{
     bool timing = false, log = false, debug = false;
+    bool stat_sort = true;      // per-instr count: 1 = most executed first, 0 = enum order (diff two runs)
 
     OptConfig();    // auto load config file (opt.cfg)
 };

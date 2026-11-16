@@ -3,6 +3,9 @@
 
 void Timing::account(const Decoded& d, const ExecInfo& info) {
 
+    // 0. stats: per-instr count
+    instr_cnt[(int)d.op]++;
+
     // 1. IF
     b[IF] = std::max(cycle, pb[ID]);
     e[IF] = b[IF] + cfg.lat_IF;

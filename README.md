@@ -20,12 +20,12 @@
 `make`, then run the following at `sim/`:
 ```
 ./sim [OPTIONS] prog.bin
-./sim [--timing] [--debug] [--log[=FILE]] prog.bin
+./sim [--timing[=nosort]] [--debug] [--log[=FILE]] prog.bin
 ./sim [-t] [-d] [-l] prog.bin
 ```
 | option | |
 | :-- | :-- |
-| -t, --timing      | count cycle timing |
+| -t, --timing[=SUB] | count cycle timing; SUB `sort` / `nosort` = per-instr count order (overrides `stat_sort`), e.g. `-t=nosort` |
 | -d, --debug       | interactive debug mode |
 | -l, --log[=FILE]  | write trace to FILE, default to trace.log |
 | -i, --input FILE  | UART input (RX) from FILE, default: no input |
@@ -191,6 +191,13 @@ IF predicts the next pc; EX checks it.
 | update | BTB/PHT/GHR written at EX: seen by fetches from `e[EX]` (pending queue). RAS updated in program order |
 
 Stat Report prints hit rate per kind (`bp branch`, `bp jal`, `bp return`, `bp jalr`) with `-t`.
+
+With `-t`, Stat Report also lists how many times each instruction ran, most executed first (`instr_cnt[]` in `Timing`; `stat_sort 0` in `config/opt.cfg` or `-t=nosort` keeps enum order, to diff two runs):
+```
+---- per-instr count ----
+addi                    1420   37.19 %
+lw                       975   25.54 %
+```
 
 ### Forwarding Handled
 | #     | Path (hardware)                               | Producer → Consumer       | Bubbles   | Examples |
