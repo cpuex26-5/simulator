@@ -418,7 +418,7 @@ void Debugger::redraw(const Decoded *next) {
             else if (ptr) snprintf(val, sizeof val, "   0x%08x", v);                // plain: pointer, hex (13 wide)
             else if (!isf) snprintf(val, sizeof val, "%13d", (int32_t)v);        // plain: signed decimal
             else { float fv; memcpy(&fv, &v, 4); snprintf(val, sizeof val, "%13.7g", fv); }   // plain: float value
-            snprintf(tmp, sizeof tmp, "  %-4s %s", isf ? fname[n] : xname[n], val);
+            snprintf(tmp, sizeof tmp, "  %c%-2d %-4s %s", isf ? 'f' : 'x', n, isf ? fname[n] : xname[n], val);   // "x10 a0": number matches the instr column
             o += hit ? string("\x1b[33m") + tmp + "\x1b[0m" : string(tmp);
         }
         lines.push_back(o);
