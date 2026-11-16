@@ -4,6 +4,7 @@
   - [Output location](#output-location)
   - [MMIO](#mmio)
   - [Debug features](#debug-features)
+  - [Debug TUI](#debug-tui)
   - [Register names](#register-names)
 - [Timing Model](#timing-model)
   - [Basic conditions](#basic-conditions)
@@ -28,7 +29,7 @@
 | -d, --debug       | interactive debug mode |
 | -l, --log[=FILE]  | write trace to FILE, default to trace.log |
 | -i, --input FILE  | UART input (RX) from FILE, default: no input |
-| -o, --output FILE | UART output (TX) to FILE, default: stdout |
+| -o, --output FILE | UART output (TX) to FILE, default: stdout (`-d`: prog.out) |
 | -h, --help        | show this help and exit |
 
 **Reminder:** `--log FILE` does not work here. Use `--log=FILE` or `-lFILE`.
@@ -44,7 +45,7 @@ Usage:
 ### Output location
 | source | input | output |
 | :-- | :-- | :-- |
-| UART              | `-i FILE` (none if omitted) | `-o FILE` or stdout |
+| UART              | `-i FILE` (none if omitted) | `-o FILE` or stdout; with `-d`: `prog.out` in the current dir |
 | 7seg              | -     | cerr (output when written) |
 | debug             | cin   | cerr |
 | log               | -     | optional specified path or trace.log  |
@@ -84,6 +85,11 @@ Same map as team `fpu-memory/mmio/mmio_controller.sv`. Any other `0xffff_xxxx` a
 | `f`                       | dump all 32 freg[], bit + float value, 2 per row |
 | `h`                       | help docs |
 | `q`, Ctrl-D               | quit |
+| Ctrl-C                    | stop a run (`c` / `until` / `watch`) at the next instruction; at the prompt, clear the typed text |
+| → / ←                     | switch to TUI / back to CLI |
+| ↑ / ↓ (CLI)               | previous / next command, like a shell (empty lines and repeats not kept) |
+| ↑ / ↓, wheel, click       | TUI only: move the marker through the last 1024 executed instructions |
+| Tab, `isa`, `plain`       | TUI instruction view: isa (`addi x2, x2, -96`) / plain (`x2 = x2 + -96`) |
 
 Note: Current `watch` and `awatch` do not stop at the current instruction.
 
@@ -92,6 +98,29 @@ Note: Current `watch` and `awatch` do not stop at the current instruction.
 (sim) 
 ```
 Here, the above instruction (`pc=4`) was not yet executed. Enter to execute `pc=4`, then print instruction `pc=8`.
+
+### Debug TUI
+`-d` has two pages: **CLI** (the `(sim)` prompt above) and **TUI** (→ to open, ← to go back; each keeps its own text).
+```
+(sim) _
+live                                         <- status: live / history -N / 1024 / halted
+ instr_num: pc          instr                <- column header
+       1: 0x00000000  auipc x3, 0x00002      zero 0x00000000  ra   0x00000000
+>      2: 0x00000004  addi x3, x3, -1868     sp   0x07fffff0  gp   0x000018b4
+       ...                                   ...   (x0..x31, then f0..f31, 2 per row)
+       3: 0x00000008  jal x1, 0x00000080  (next)
+
+enter                     | execute and print next pc & instruction     <- help text, same as `h`
+...
+```
+- 32 rows = last executed instructions, `instr_num: pc instr`; row 33 (gray) = next instruction, what Enter runs.
+- Register table = state right after the marked instruction; the register it wrote is yellow.
+- Plain view also shows register values: x as signed decimal, except ra/sp/gp/tp in hex (pointers, as gdb does); f as float. A register has no sign itself; the instruction decides (`blt` vs `bltu`). isa view shows hex.
+- Plain view: `x5 = mem[x2 + 12]`, `x5 < x6 ? 0x000001b8`, `x1 = pc + 4, goto 0x00000190`, `x5 = 100` (li), `nop`; `<u` = unsigned, `>>` logical / `>>>` arithmetic, `(i8)`/`(u8)` = byte load sign/zero-extended.
+- ↑ / ↓ only view the past, the sim never goes back. Enter, `c`, `until`, ... run as usual, then the marker lands on the newest instruction.
+- Commands typed on the TUI run on the CLI, so their output (`h`, `r`, 7seg, errors) is there.
+- History = 1024 instructions (`HIST` in `debug.hpp`). Not a terminal (e.g. `printf 'c\n' | ./sim -d prog.bin`): plain CLI only.
+- Full TUI = ~51 lines x 120 columns. Shorter terminal: help lines are cut from the bottom; narrower: lines are cut at the right edge. Stuck terminal after a crash: `reset`.
 
 ### Register names
 Followed the RISC-V register naming:

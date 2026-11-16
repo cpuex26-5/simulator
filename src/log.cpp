@@ -1,4 +1,6 @@
 #include "log.hpp"
+#include <sstream>
+#include <string>
 #include <iostream>
 #include <iomanip>
 using namespace std;
@@ -42,7 +44,125 @@ static void ld(ostream &os, ExecInfo info) { os << " mem "; phex(os, info.mem_ad
 static void st(ostream &os, ExecInfo info, uint32_t v, int bytes) { os << " mem "; phex(os, info.mem_addr); os << " "; phex(os, v & (uint32_t)((1ull << (8 * bytes)) - 1), 2 * bytes); }
 
 // instruction line, from Decoded (assembly)
-void print_instr(ostream &os, Decoded d, uint32_t pc) {
+// plain = easy read for the debug TUI:
+//   x2 = x2 + -96          x5 = mem[x2 + 12]          x5 < x6 ? 0x000001b8
+//   x5 = 100 (li)          x10 = x15 (mv)             x1 = pc + 4, goto 0x00000190
+static string plain(Decoded d, uint32_t pc) {
+    auto x  = [](int r) { return "x" + to_string(r); };
+    auto xs = [&](int r) { return r == 0 ? string("0") : x(r); };     // source x0 reads as 0
+    auto f  = [](int r) { return "f" + to_string(r); };
+    auto hx = [](uint32_t v) { ostringstream t; phex(t, v); return t.str(); };
+    string rd = x(d.rd), a = xs(d.rs1), b = xs(d.rs2), imm = to_string(d.imm);
+    string fd = f(d.rd), fa = f(d.rs1), fb = f(d.rs2);
+    string mem = "mem[" + x(d.rs1) + (d.imm ? " + " + imm : "") + "]";
+    string target = hx(pc + d.imm);
+    auto link = [&](const string &to) { return d.rd == 0 ? "goto " + to : rd + " = pc + 4, goto " + to; };
+
+    switch (d.op) {
+    case Op::LB:     return rd + " = (i8) " + mem;
+    case Op::LH:     return rd + " = (i16) " + mem;
+    case Op::LW:     return rd + " = " + mem;
+    case Op::LBU:    return rd + " = (u8) " + mem;
+    case Op::LHU:    return rd + " = (u16) " + mem;
+
+    case Op::ADDI:
+        if (d.rd == 0 && d.rs1 == 0 && d.imm == 0) return "nop";
+        if (d.rs1 == 0) return rd + " = " + imm;                     // li
+        if (d.imm == 0) return rd + " = " + a;                       // mv
+        return rd + " = " + a + " + " + imm;
+    case Op::SLLI:   return rd + " = " + a + " << " + imm;
+    case Op::SLTI:   return rd + " = (" + a + " < " + imm + ")";
+    case Op::SLTIU:  return rd + " = (" + a + " <u " + imm + ")";
+    case Op::XORI:   return rd + " = " + a + " ^ " + imm;
+    case Op::SRLI:   return rd + " = " + a + " >> " + imm;
+    case Op::SRAI:   return rd + " = " + a + " >>> " + imm;
+    case Op::ORI:    return rd + " = " + a + " | " + imm;
+    case Op::ANDI:   return rd + " = " + a + " & " + imm;
+
+    case Op::AUIPC:  return rd + " = pc + " + hx(d.imm);
+    case Op::LUI:    return rd + " = " + hx(d.imm);
+
+    case Op::SB:     return mem + " = (u8) " + b;
+    case Op::SH:     return mem + " = (u16) " + b;
+    case Op::SW:     return mem + " = " + b;
+
+    case Op::ADD:    return rd + " = " + a + " + " + b;
+    case Op::SUB:    return rd + " = " + a + " - " + b;
+    case Op::SLL:    return rd + " = " + a + " << " + b;
+    case Op::SLT:    return rd + " = (" + a + " < " + b + ")";
+    case Op::SLTU:   return rd + " = (" + a + " <u " + b + ")";
+    case Op::XOR:    return rd + " = " + a + " ^ " + b;
+    case Op::SRL:    return rd + " = " + a + " >> " + b;
+    case Op::SRA:    return rd + " = " + a + " >>> " + b;
+    case Op::OR:     return rd + " = " + a + " | " + b;
+    case Op::AND:    return rd + " = " + a + " & " + b;
+
+    case Op::BEQ:    return a + " == " + b + " ? " + target;
+    case Op::BNE:    return a + " != " + b + " ? " + target;
+    case Op::BLT:    return a + " < " + b + " ? " + target;
+    case Op::BGE:    return a + " >= " + b + " ? " + target;
+    case Op::BLTU:   return a + " <u " + b + " ? " + target;
+    case Op::BGEU:   return a + " >=u " + b + " ? " + target;
+
+    case Op::JAL:    return link(target);
+    case Op::JALR:   return link(x(d.rs1) + (d.imm ? " + " + imm : ""));
+
+    case Op::FADD:   return fd + " = " + fa + " + " + fb;
+    case Op::FSUB:   return fd + " = " + fa + " - " + fb;
+    case Op::FMUL:   return fd + " = " + fa + " * " + fb;
+    case Op::FDIV:   return fd + " = " + fa + " / " + fb;
+    case Op::FSQRT:  return fd + " = sqrt(" + fa + ")";
+    case Op::FMIN:   return fd + " = min(" + fa + ", " + fb + ")";
+    case Op::FMAX:   return fd + " = max(" + fa + ", " + fb + ")";
+    case Op::FEQ:    return rd + " = (" + fa + " == " + fb + ")";
+    case Op::FLT:    return rd + " = (" + fa + " < " + fb + ")";
+    case Op::FLE:    return rd + " = (" + fa + " <= " + fb + ")";
+    case Op::FSGNJ:  return d.rs1 == d.rs2 ? fd + " = " + fa  : fd + " = |" + fa + "| sign " + fb;          // fmv.s
+    case Op::FSGNJN: return d.rs1 == d.rs2 ? fd + " = -" + fa : fd + " = |" + fa + "| sign -" + fb;        // fneg.s
+    case Op::FSGNJX: return d.rs1 == d.rs2 ? fd + " = |" + fa + "|" : fd + " = |" + fa + "| sign " + fa + "^" + fb;   // fabs.s
+
+    case Op::FLW:    return fd + " = " + mem;
+    case Op::FSW:    return mem + " = " + fb;
+
+    case Op::FCVT_W_S: return rd + " = (int) " + fa;
+    case Op::FCVT_S_W: return fd + " = (float) " + a;
+    case Op::FMV_X_W:  return rd + " = bits " + fa;
+    case Op::FMV_W_X:  return fd + " = bits " + a;
+
+    case Op::FENCE:  return "fence (no-op)";
+    case Op::ECALL:  return "ecall";
+    case Op::EBREAK: return "ebreak";
+    case Op::INVALID: break;
+    }
+    return "invalid " + hx(d.instr);
+}
+
+// clean = aligned columns for the debug TUI:
+//   addi     x2,  x2,  -96
+//   fcvt.s.w f10, x5
+//   blt      x5,  x6,  0x000001b8
+void print_instr(ostream &os, Decoded d, uint32_t pc, InstrFmt fmt) {
+    if (fmt == InstrFmt::plain) { os << plain(d, pc) << "\n"; return; }
+    if (fmt == InstrFmt::clean) {
+        ostringstream t;
+        print_instr(t, d, pc);
+        string s = t.str();
+        if (!s.empty() && s.back() == '\n') s.pop_back();
+        size_t sp = s.find(' ');
+        if (sp == string::npos) { os << s << "\n"; return; }     // no operands
+        string out = s.substr(0, sp);
+        out.resize(max<size_t>(out.size() + 1, 9), ' ');        // mnemonic column: 9 wide
+        string ops = s.substr(sp + 1);
+        size_t at;
+        while ((at = ops.find(", ")) != string::npos) {         // every operand but the last: "x2," in 5 wide
+            string part = ops.substr(0, at + 1);
+            part.resize(max<size_t>(part.size() + 1, 5), ' ');
+            out += part;
+            ops = ops.substr(at + 2);
+        }
+        os << out << ops << "\n";
+        return;
+    }
     switch (d.op) {
     case Op::LB:       LD(os, "lb", d);    break;
     case Op::LH:       LD(os, "lh", d);    break;

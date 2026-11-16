@@ -2,6 +2,7 @@
 #include <getopt.h>
 #include <stdlib.h>
 #include <iostream>
+#include <string>
 #include "sim.hpp"
 #include "loader.hpp"
 #include "decode.hpp"
@@ -28,7 +29,7 @@ static void usage(const char *prog, FILE *out) {
         "  -d, --debug        interactive debug mode\n"
         "  -l, --log[=FILE]   write trace to FILE, default to trace.log\n"
         "  -i, --input FILE   UART input (RX) from FILE, default: no input\n"
-        "  -o, --output FILE  UART output (TX) to FILE, default: stdout\n"
+        "  -o, --output FILE  UART output (TX) to FILE, default: stdout (-d: <program>.out)\n"
         "  -h, --help         show this help and exit\n",
         prog);
 }
@@ -76,6 +77,18 @@ int main(int argc, char **argv)
     if (optind >= argc) { usage(argv[0], stderr); return 1; }
     const char *path = argv[optind];        // first non-flag argument
 
+    // debug mode: program output (UART TX) to <program>.out, so it never draws over the debug screen
+    string outdefault;
+    if (opt.debug && !outpath) {
+        outdefault = path;
+        size_t s = outdefault.find_last_of('/');
+        if (s != string::npos) outdefault = outdefault.substr(s + 1);      // fib.bin, in the current dir
+        size_t e = outdefault.find_last_of('.');
+        if (e != string::npos && e > 0) outdefault = outdefault.substr(0, e);
+        outdefault += ".out";                                               // fib.out
+        outpath = outdefault.c_str();
+    }
+
     // Open MMIO
     if (!mmio_init(inpath, outpath)) return 1;
 
@@ -102,7 +115,9 @@ int main(int argc, char **argv)
         if (opt.debug) { dbg.check_break(d); if (dbg.step && !dbg.prompt(d)) break; }
 
         // execute
+        if (opt.debug) dbg.before(d);           // rollback history: values before this instr changes them
         ExecInfo info = execute(d);
+        if (opt.debug) dbg.after(d, info);
 
         // stats count: cycle, cache hit rate
         if (opt.timing) timing.account(d, info);
@@ -110,6 +125,9 @@ int main(int argc, char **argv)
         // log all execution (instruction and memory write) to specified path in [--log[=PATH]]
         if (opt.log) log.commit(d, info, timing.b);
     }
+
+    // debug: program halted, keep the debug screens until q
+    if (opt.debug) dbg.finish();
 
     // Close MMIO
     mmio_close();

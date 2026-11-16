@@ -4,7 +4,9 @@
 #include <fstream>
 
 void phex(std::ostream &os, uint32_t x, int digits = 8);   // 0x + `digits` hex digits, zero-padded
-void print_instr(std::ostream &os, Decoded d, uint32_t pc);
+// instruction text: raw = trace style, clean = aligned columns, plain = easy read (x2 = x2 + -96)
+enum class InstrFmt { raw, clean, plain };
+void print_instr(std::ostream &os, Decoded d, uint32_t pc, InstrFmt fmt = InstrFmt::raw);
 
 struct Log{
     std::ofstream f;
