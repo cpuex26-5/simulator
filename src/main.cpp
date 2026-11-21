@@ -34,6 +34,7 @@ static void usage(const char *prog, FILE *out) {
         "  -d, --debug        interactive debug mode\n"
         "  -l, --log[=FILE]   write trace to FILE, default to trace.log\n"
         "  -i, --input FILE   UART input (RX) from FILE, default: no input\n"
+        "                     converted like server.py -d: .sld/.txt -> 4-byte words, else raw\n"
         "  -o, --output FILE  UART output (TX) to FILE, default: stdout (-d: <program>.out)\n"
         "  -h, --help         show this help and exit\n",
         prog);

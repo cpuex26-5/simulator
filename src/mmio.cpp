@@ -1,33 +1,150 @@
 #include "mmio.hpp"
 #include "sim.hpp"
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cerrno>
+#include <climits>
+#include <string>
+#include <vector>
+#include <sstream>
 
 // ---- state ----
-#define RX_EMPTY (-2)               // peek buffer empty (EOF is -1, so it can't mean empty)
 #define SPIN_LIMIT 1000000          // STATUS reads at EOF with no byte before we call it a hang
+#define SLD_MAX_WORDS 4096          // reader.py SLD max_n_words
 
-static FILE *uart_in  = nullptr;    // RX source  (nullptr = no input; stdin belongs to the debugger)
+static std::vector<uint8_t> rx_buf; // whole RX input, already converted like server.py (empty = no -i)
+static size_t rx_pos = 0;           // next byte of rx_buf to hand out
 static FILE *uart_out = nullptr;    // TX sink    (default stdout)
-static int   rx_next  = RX_EMPTY;   // peek buffer: RX_EMPTY, EOF, or one byte 0..255
 static uint64_t rx_spin = 0;        // consecutive STATUS reads with RX at EOF
 
 // ---- helpers ----
 
-// Fill the peek buffer if empty. True if a byte (not EOF) is waiting.
+// True if a byte is waiting (no -i: rx_buf is empty, RX never valid).
 static bool rx_has_byte() {
-    if (!uart_in) return false;     // no -i: RX never valid
-    if (rx_next == RX_EMPTY) rx_next = fgetc(uart_in);
-    return rx_next != EOF;
+    return rx_pos < rx_buf.size();
+}
+
+// ---- input conversion: same bytes as cpuex-v1.6/server/reader.py data_reader ----
+//   .sld -> SLD grammar, each word as 4-byte little-endian int32 / float32 (sld_reader)
+//   .txt -> each word as float32 little-endian                            (txt_reader)
+//   else -> file bytes as they are                                        (bin_reader)
+
+// 4 bytes, little-endian (server.py default -e little)
+static void push_word(uint32_t w) {
+    for (int k = 0; k < 4; k++) rx_buf.push_back((uint8_t)(w >> (8 * k)));
+}
+
+// Python int(t) -> struct.pack('<i'). False if t is not a whole int32.
+static bool push_int(const std::string &t, long &v) {
+    char *e;
+    errno = 0;
+    v = strtol(t.c_str(), &e, 10);
+    if (e == t.c_str() || *e || errno || v < INT32_MIN || v > INT32_MAX) return false;
+    push_word((uint32_t)(int32_t)v);
+    return true;
+}
+
+// Python float(t) -> struct.pack('<f'): parse as double first, then round to float (same rounding as Python)
+static bool push_float(const std::string &t) {
+    char *e;
+    double d = strtod(t.c_str(), &e);
+    if (e == t.c_str() || *e) return false;
+    float f = (float)d;
+    uint32_t w;
+    memcpy(&w, &f, 4);
+    push_word(w);
+    return true;
+}
+
+// whitespace-separated words (Python str.split())
+static std::vector<std::string> split_words(const std::string &text) {
+    std::vector<std::string> w;
+    std::istringstream in(text);
+    for (std::string t; in >> t; ) w.push_back(t);
+    return w;
+}
+
+// SLD grammar (reader.py SLD): env, objects, AND-network, OR-network; words after the OR-network are ignored
+static bool sld_convert(const std::string &text, const char *path) {
+    std::vector<std::string> tok = split_words(text);
+    size_t i = 0;
+    bool ok = true;
+
+    // next word as int (is_int) or float, pushed to rx_buf. Returns the int value (0 for float),
+    // -1 after an error, so every `!= -1` loop below stops.
+    auto word = [&](bool is_int) -> long {
+        if (!ok) return -1;
+        const char *kind = is_int ? "an int" : "a float";
+        if (i >= SLD_MAX_WORDS) { fprintf(stderr, "%s: too many sld words (max %d)\n", path, SLD_MAX_WORDS); ok = false; return -1; }
+        if (i >= tok.size())    { fprintf(stderr, "%s: failed to read %s (word %zu)\n", path, kind, i); ok = false; return -1; }
+        const std::string &t = tok[i++];
+        long v = 0;
+        if (is_int ? !push_int(t, v) : !push_float(t)) {
+            fprintf(stderr, "%s: word %zu \"%s\" is not %s\n", path, i - 1, t.c_str(), kind);
+            ok = false;
+            return -1;
+        }
+        return v;
+    };
+    auto rd_int   = [&] { return word(true); };
+    auto rd_float = [&] { word(false); };
+    auto rd_vec3  = [&] { rd_float(); rd_float(); rd_float(); };
+
+    // env: screen pos, screen rotation x2, n_lights (float!), light rotation x2, beam
+    rd_vec3();
+    for (int k = 0; k < 6; k++) rd_float();
+
+    // objects, texture -1 = end
+    while (rd_int() != -1) {
+        rd_int();                   // form
+        rd_int();                   // refltype
+        long is_rot = rd_int();     // isrot_p
+        rd_vec3();                  // abc
+        rd_vec3();                  // xyz
+        rd_float();                 // is_invert
+        rd_float(); rd_float();     // refl_param
+        rd_vec3();                  // color
+        if (is_rot != 0) rd_vec3(); // rot
+    }
+
+    // AND-network, then OR-network: lists of ints, each ended by -1, the whole network ended by -1
+    for (int net = 0; net < 2; net++)
+        while (rd_int() != -1)
+            while (rd_int() != -1) {}
+
+    return ok;
+}
+
+// .txt: every word is a float32
+static bool txt_convert(const std::string &text, const char *path) {
+    for (const std::string &t : split_words(text))
+        if (!push_float(t)) { fprintf(stderr, "%s: \"%s\" is not a float\n", path, t.c_str()); return false; }
+    return true;
+}
+
+// Read the -i file into rx_buf, converted by extension like server.py -d.
+static bool rx_load(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) { perror(path); return false; }
+    std::string raw;
+    char b[1 << 16];
+    for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0; ) raw.append(b, n);
+    fclose(f);
+
+    const char *dot = strrchr(path, '.');           // reader.py: name.rsplit('.', 1)[-1]
+    std::string ext = dot ? dot + 1 : path;
+    if (ext == "sld") return sld_convert(raw, path);
+    if (ext == "txt") return txt_convert(raw, path);
+    rx_buf.assign(raw.begin(), raw.end());          // anything else: raw bytes
+    return true;
 }
 
 // ---- setup ----
 
 bool mmio_init(const char *in_path, const char *out_path) {
     uart_out = stdout;
-    if (in_path && !(uart_in = fopen(in_path, "rb"))) {
-        perror(in_path);
-        return false;
-    }
+    if (in_path && !rx_load(in_path)) return false;
     if (out_path && !(uart_out = fopen(out_path, "wb"))) {   // binary-clean for PPM
         perror(out_path);
         return false;
@@ -37,9 +154,10 @@ bool mmio_init(const char *in_path, const char *out_path) {
 
 void mmio_close() {
     if (uart_out) fflush(uart_out);
-    if (uart_in) fclose(uart_in);
     if (uart_out && uart_out != stdout) fclose(uart_out);
-    uart_in = uart_out = nullptr;
+    uart_out = nullptr;
+    rx_buf.clear();
+    rx_pos = 0;
 }
 
 // ---- UART ----
@@ -47,12 +165,10 @@ void mmio_close() {
 uint32_t uart_rx() {
     if (!rx_has_byte()) {           // program read RX without checking RX_VALID
         fprintf(stderr, "uart_rx: no input left (pc=0x%08x), returning 0\n", pc);
-        return 0;                   // keep EOF in the buffer: later reads see it too
+        return 0;                   // stay at EOF: later reads see it too
     }
-    uint32_t v = (uint32_t)rx_next;
-    rx_next = RX_EMPTY;
     rx_spin = 0;
-    return v;
+    return rx_buf[rx_pos++];
 }
 
 void uart_tx(uint32_t byte) {

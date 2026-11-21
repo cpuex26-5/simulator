@@ -28,7 +28,7 @@
 | -t, --timing[=SUB] | count cycle timing; SUB `sort` / `nosort` = per-instr count order (overrides `stat_sort`), e.g. `-t=nosort` |
 | -d, --debug       | interactive debug mode |
 | -l, --log[=FILE]  | write trace to FILE, default to trace.log |
-| -i, --input FILE  | UART input (RX) from FILE, default: no input |
+| -i, --input FILE  | UART input (RX) from FILE, default: no input; `.sld`/`.txt` converted like `server.py` (see Output location) |
 | -o, --output FILE | UART output (TX) to FILE, default: stdout (`-d`: prog.out) |
 | -h, --help        | show this help and exit |
 
@@ -54,19 +54,22 @@ Usage:
 UART input is never stdin: stdin carries debugger commands (`-d`). Without `-i`, RX_VALID stays 0, and a program that keeps polling for input halts with a message.
 UART files are opened in binary mode, so a PPM written via TX is byte-exact. stdout carries only the program's UART output:
 ```
-./sim -i contest.bin -o output.ppm prog.bin
+./sim -i contest.sld -o output.ppm prog.bin
 ./sim prog.bin > output.ppm
 ```
-`contest.bin` = `contest.sld` converted to binary the way `server.py` sends it (run in `cpuex-v1.6/server/`):
-```
-python3 -c "from reader import data_reader; open('contest.bin','wb').write(data_reader('contest.sld'))"
-```
+The `-i` file is converted by extension the same way `server.py -d` sends it (`cpuex-v1.6/server/reader.py` `data_reader`, little-endian):
+
+| extension | RX bytes |
+| :-- | :-- |
+| `.sld` | each word of the SLD grammar as a 4-byte int32 / float32 (n_lights is a float, as in reader.py) |
+| `.txt` | each word as a 4-byte float32 |
+| other  | file bytes as they are (e.g. an already converted `contest.bin`) |
 
 ### MMIO
 | address | name | access | sim |
 | :-- | :-- | :-- | :-- |
 | `0xffff_0000` | UART_TX_DATA  | write [7:0]  | byte to `-o` file / stdout |
-| `0xffff_0004` | UART_RX_DATA  | read [7:0]   | next byte of `-i` file |
+| `0xffff_0004` | UART_RX_DATA  | read [7:0]   | next byte of the `-i` input (after conversion) |
 | `0xffff_0008` | UART_STATUS   | read [3:0]   | bit0 RX_VALID, bit1 TX_READY (always 1), bit2 RX_ERROR / bit3 RX_OVERRUN (always 0) |
 | `0xffff_0010` | SEVENSEG_DATA | write [31:0] | printed to cerr |
 

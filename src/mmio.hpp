@@ -4,6 +4,7 @@
 // MMIO devices: UART + 7seg (addresses in sim.hpp).
 // The host files stand in for the serial cable:
 //   input file  (e.g. contest.sld) -> RX  -> program lw UART_RX_DATA
+//     converted like server.py -d: .sld / .txt -> 4-byte little-endian words, else raw bytes
 //   output file (e.g. out.ppm)     <- TX  <- program sw UART_TX_DATA
 
 // UART_STATUS bits
