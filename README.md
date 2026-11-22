@@ -31,9 +31,10 @@
 | -i, --input FILE  | UART input (RX) from FILE, default: no input; `.sld`/`.txt` converted like `server.py` (see Output location) |
 | -o, --output FILE | UART output (TX) to FILE, default: stdout (`-d`: prog.out) |
 | -n, --max-instr N | stop after N instructions, default: no limit |
+| -j, --json[=FILE] | also write the Stat Report to FILE as JSON (timing keys need `-t`), default: `<program>.json` in the current dir; see Stat Report JSON |
 | -h, --help        | show this help and exit |
 
-**Reminder:** `--log FILE` does not work here. Use `--log=FILE` or `-lFILE`.
+**Reminder:** `--log FILE` and `--json FILE` do not work here (optional argument). Use `--log=FILE` / `-lFILE`, `--json=FILE` / `-jFILE`.
 
 ### RISC-V Assembler
 
@@ -205,6 +206,28 @@ With `-t`, Stat Report also lists how many times each instruction ran, most exec
 addi                    1420   37.19 %
 lw                       975   25.54 %
 ```
+
+#### Stat Report JSON
+`-j` / `--json` writes the same numbers as JSON to `<program>.json` in the current dir (`-jFILE` / `--json=FILE` for another name), for compiler tests / CI; the text report on stderr stays.
+Keys appear only when measured: without `-t` only `instr_count`; `uart_drained` only if the program sent UART TX; `server_py_time` only after 0xaa.
+```json
+{
+  "instr_count": 1265,
+  "cycle_count": 1564,
+  "cache": {"hits": 135, "total": 145, "percent": 93.10},
+  "branch": {
+    "branch": {"hits": 104, "total": 144, "percent": 72.22},
+    "jal": {"hits": 28, "total": 34, "percent": 82.35},
+    "return": {"hits": 0, "total": 3, "percent": 0.00}
+  },
+  "instr": {
+    "addi": 723,
+    "add": 89
+  }
+}
+```
+(fib.bin with `-t`; `instr` cut to 2 of 15 lines here)
+`branch` kinds: `branch`, `jal`, `return`, `jalr` (only kinds that ran); `instr` = per-instr count, same order as the text report.
 
 ### Forwarding Handled
 | #     | Path (hardware)                               | Producer → Consumer       | Bubbles   | Examples |

@@ -17,6 +17,7 @@
 #include "log.hpp"
 #include "debug.hpp"
 #include "mmio.hpp"
+#include "stat.hpp"
 using namespace std;
 
 uint32_t imem[IMEM_WORDS];          // program instruction memory
@@ -39,8 +40,20 @@ static void usage(const char *prog, FILE *out) {
         "                     program must send 0xaa first (server.py handshake)\n"
         "  -o, --output FILE  UART output (TX) to FILE, default: stdout (-d: <program>.out)\n"
         "  -n, --max-instr N  stop after N instructions (infinite loop, huge trace.log), default: no limit\n"
+        "  -j, --json[=FILE]  also write the Stat Report to FILE as JSON (timing keys need -t),\n"
+        "                     default: <program>.json\n"
         "  -h, --help         show this help and exit\n",
         prog);
+}
+
+// <program> name + ext, in the current dir: test/fib.bin, ".out" -> fib.out
+static string program_file(const char *path, const char *ext) {
+    string name = path;
+    size_t s = name.find_last_of('/');
+    if (s != string::npos) name = name.substr(s + 1);      // fib.bin, in the current dir
+    size_t e = name.find_last_of('.');
+    if (e != string::npos && e > 0) name = name.substr(0, e);
+    return name + ext;                                      // fib.out
 }
 
 int main(int argc, char **argv)
@@ -61,6 +74,7 @@ int main(int argc, char **argv)
         {"input",   required_argument, NULL, 'i'},
         {"output",  required_argument, NULL, 'o'},
         {"max-instr", required_argument, NULL, 'n'},
+        {"json",    optional_argument, NULL, 'j'},
         {"help",    no_argument,       NULL, 'h'},
 
         // {"fast",    no_argument,  &opt.mode,  1},
@@ -74,7 +88,9 @@ int main(int argc, char **argv)
     const char *logpath = "trace.log";
     const char *inpath = nullptr, *outpath = nullptr;   // nullptr = default (see usage)
     uint64_t max_instr = 0;                 // -n: 0 = no limit
-    while ((c = getopt_long(argc, argv, "t::dl::i:o:n:h", longopts, NULL)) != -1) {
+    bool json = false;                      // -j given
+    const char *jsonpath = nullptr;         // -j=FILE; nullptr = <program>.json
+    while ((c = getopt_long(argc, argv, "t::dl::i:o:n:j::h", longopts, NULL)) != -1) {
         switch (c) {
         case 't': {
             opt.timing = true;
@@ -108,6 +124,8 @@ int main(int argc, char **argv)
             }
             break;
         }
+        case 'j': json = true; jsonpath = optarg ? optarg + (optarg[0] == '=') : nullptr; break;   // -j=x: short option keeps the '='
+
         case 'h': usage(argv[0], stdout); return 0;
         default:  usage(argv[0], stderr); return 1;     // '?' = unknown flag, error already printed
         }
@@ -116,16 +134,12 @@ int main(int argc, char **argv)
     const char *path = argv[optind];        // first non-flag argument
 
     // debug mode: program output (UART TX) to <program>.out, so it never draws over the debug screen
-    string outdefault;
-    if (opt.debug && !outpath) {
-        outdefault = path;
-        size_t s = outdefault.find_last_of('/');
-        if (s != string::npos) outdefault = outdefault.substr(s + 1);      // fib.bin, in the current dir
-        size_t e = outdefault.find_last_of('.');
-        if (e != string::npos && e > 0) outdefault = outdefault.substr(0, e);
-        outdefault += ".out";                                               // fib.out
-        outpath = outdefault.c_str();
-    }
+    string outdefault = program_file(path, ".out");
+    if (opt.debug && !outpath) outpath = outdefault.c_str();
+
+    // -j without FILE: Stat Report JSON to <program>.json
+    string jsondefault = program_file(path, ".json");
+    if (json && !jsonpath) jsonpath = jsondefault.c_str();
 
     // Open MMIO
     if (!mmio_init(inpath, outpath)) return 1;
@@ -175,52 +189,7 @@ int main(int argc, char **argv)
     mmio_close();
 
     // ---- Stat Report ----
-    cerr << "\n\n"
-    "==== Stat Report ====\n" << left
-    << setw(16) << "instr count" << instr_count << "\n";     // no miss branch counted
-
-    if (opt.timing) {   // timing stats exist only with -t
-        cerr << setw(16) << "cycle count" << timing.e[WB] << "\n";
-        if (timing.tx_done) {   // the board run ends when the last TX byte is on the wire
-            cerr << setw(16) << "UART drained" << timing.tx_done << "\n";
-            if (timing.aa_seen) {   // server.py elapsed_time: first data byte sent .. last PPM byte received
-                uint64_t clk = timing.tx_done - timing.aa_done - timing.cfg.server_delay;
-                cerr << setw(16) << "server.py time" << clk << " (" << fixed << setprecision(4)
-                     << (double)clk / ((double)timing.cfg.clk_mhz * 1e6) << " s @" << timing.cfg.clk_mhz << "MHz)\n"
-                     << defaultfloat << setprecision(6);
-            }
-        }
-
-        // hit rates, "/" lined up: width = digits of the largest total
-        uint64_t most = timing.cache.tick;
-        for (int k=1; k<5; k++) most = max(most, timing.branch.tick[k]);
-        int w = (int)to_string(most).size();
-        cerr << fixed << setprecision(2);       // percentages: 2 decimals
-        auto rate = [&](const char *name, uint64_t h, uint64_t n) {
-            cerr << setw(16) << name << right << setw(w) << h << " / " << setw(w) << n
-                 << " = " << setw(6) << (n ? 100 * (double)h / (double)n : 0) << " %\n" << left;
-            // cache rate      1664 / 1686 =  98.70 %
-        };
-        rate("cache rate", timing.cache.hits, timing.cache.tick);
-        // branch hit rate per kind (index = BrKind)
-        const char *kind_name[5] = {"", "bp branch", "bp jal", "bp return", "bp jalr"};
-        for (int k=1; k<5; k++)
-            if (timing.branch.tick[k]) rate(kind_name[k], timing.branch.hits[k], timing.branch.tick[k]);
-
-        // per-instruction execution count, most executed first
-        vector<pair<uint64_t, int>> cnt;        // (count, op)
-        uint64_t sum = 0;
-        for (int o = 0; o <= (int)Op::INVALID; o++)
-            if (timing.instr_cnt[o]) { cnt.push_back({timing.instr_cnt[o], o}); sum += timing.instr_cnt[o]; }
-        if (opt.stat_sort)                      // opt.cfg stat_sort 0: keep enum order
-            sort(cnt.begin(), cnt.end(), [](auto &a, auto &b) {    // most executed first, ties in enum order
-                return a.first != b.first ? a.first > b.first : a.second < b.second;
-            });
-        cerr << "\n---- per-instr count ----\n";
-        for (auto &[n, o] : cnt) {
-            cerr << setw(16) << op_name((Op)o) << right << setw(12) << n
-                 << "  " << setw(6) << 100 * (double)n / (double)sum << " %\n" << left;
-            // addi               1234   32.31 %
-        }
-    }
+    const Timing *t = opt.timing ? &timing : nullptr;     // timing stats exist only with -t
+    stat_print(instr_count, t, opt.stat_sort);
+    if (jsonpath && !stat_json(jsonpath, instr_count, t, opt.stat_sort)) return 1;
 }
