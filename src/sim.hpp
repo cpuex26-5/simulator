@@ -4,10 +4,6 @@
 #define IMEM_WORDS (1 << 16)        // instruction memory 64K instructions
 #define DMEM_BYTES (128 << 20)      // data memory: 128 MB (DDR2)
 #define DATA_BASE 0x00100000        // TODO: from team memory map
-#define STACK_TOP 0x07fffff0
-#define HEAP_BASE 0x00200000
-#define SP 2                        // RISC-V convention: x2 = sp
-#define HP 3                        // TODO: team's heap-pointer register
 
 // UART & 7seg (MMIO)
 #define UART_TX_DATA 0xffff0000     // write: bits [7:0]

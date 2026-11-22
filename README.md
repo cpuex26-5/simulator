@@ -110,7 +110,7 @@ Here, the above instruction (`pc=4`) was not yet executed. Enter to execute `pc=
 live                                         <- status: live / history -N / 1024 / halted
  instr_num: pc          instr                <- column header
        1: 0x00000000  auipc x3, 0x00002      zero 0x00000000  ra   0x00000000
->      2: 0x00000004  addi x3, x3, -1868     sp   0x07fffff0  gp   0x000018b4
+>      2: 0x00000004  addi x3, x3, -1868     sp   0x00000000  gp   0x000018b4
        ...                                   ...   (x0..x31, then f0..f31, 2 per row)
        3: 0x00000008  jal x1, 0x00000080  (next)
 

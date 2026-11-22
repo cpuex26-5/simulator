@@ -32,7 +32,5 @@ bool loader(const char* path) {
            n < IMEM_WORDS * 4 ? n : IMEM_WORDS * 4);    // same image -> instruction memory
 
     pc = ENTRY;
-    reg[SP] = STACK_TOP;
-    reg[HP] = HEAP_BASE;
     return true;
 }
