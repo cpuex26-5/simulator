@@ -7,6 +7,7 @@
 #include <vector>
 #include <string>
 #include <cstring>
+#include <cerrno>
 #include "sim.hpp"
 #include "loader.hpp"
 #include "decode.hpp"
@@ -37,6 +38,7 @@ static void usage(const char *prog, FILE *out) {
         "                     converted like server.py -d: .sld/.txt -> 4-byte words, else raw\n"
         "                     program must send 0xaa first (server.py handshake)\n"
         "  -o, --output FILE  UART output (TX) to FILE, default: stdout (-d: <program>.out)\n"
+        "  -n, --max-instr N  stop after N instructions (infinite loop, huge trace.log), default: no limit\n"
         "  -h, --help         show this help and exit\n",
         prog);
 }
@@ -58,6 +60,7 @@ int main(int argc, char **argv)
         {"log",     optional_argument, NULL, 'l'},
         {"input",   required_argument, NULL, 'i'},
         {"output",  required_argument, NULL, 'o'},
+        {"max-instr", required_argument, NULL, 'n'},
         {"help",    no_argument,       NULL, 'h'},
 
         // {"fast",    no_argument,  &opt.mode,  1},
@@ -70,7 +73,8 @@ int main(int argc, char **argv)
     int c;
     const char *logpath = "trace.log";
     const char *inpath = nullptr, *outpath = nullptr;   // nullptr = default (see usage)
-    while ((c = getopt_long(argc, argv, "t::dl::i:o:h", longopts, NULL)) != -1) {
+    uint64_t max_instr = 0;                 // -n: 0 = no limit
+    while ((c = getopt_long(argc, argv, "t::dl::i:o:n:h", longopts, NULL)) != -1) {
         switch (c) {
         case 't': {
             opt.timing = true;
@@ -92,6 +96,18 @@ int main(int argc, char **argv)
         case 'l': opt.log = true; logpath = optarg ? optarg : "trace.log"; break;
         case 'i': inpath = optarg; break;
         case 'o': outpath = optarg; break;
+        case 'n': {
+            char *e;
+            errno = 0;
+            max_instr = strtoull(optarg, &e, 10);
+            if (errno == ERANGE) {                  // more than 2^64 - 1
+                cerr << "-n too big: " << optarg << "\n"; usage(argv[0], stderr); return 1;
+            }
+            if (e == optarg || *e || optarg[0] == '-' || max_instr == 0) {
+                cerr << "-n needs a positive integer: " << optarg << "\n"; usage(argv[0], stderr); return 1;
+            }
+            break;
+        }
         case 'h': usage(argv[0], stdout); return 0;
         default:  usage(argv[0], stderr); return 1;     // '?' = unknown flag, error already printed
         }
@@ -123,6 +139,10 @@ int main(int argc, char **argv)
     // main execution loop
     uint64_t instr_count = 0;
     while (!halted) { // loop: fetch -> decode -> debug -> execute -> stats -> log
+        if (max_instr && instr_count >= max_instr) {    // -n limit reached
+            fprintf(stderr, "max instr count %llu reached (pc=0x%08x), halting\n", (unsigned long long)max_instr, pc);
+            break;
+        }
         instr_count++;
 
         // fetch

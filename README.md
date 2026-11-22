@@ -30,6 +30,7 @@
 | -l, --log[=FILE]  | write trace to FILE, default to trace.log |
 | -i, --input FILE  | UART input (RX) from FILE, default: no input; `.sld`/`.txt` converted like `server.py` (see Output location) |
 | -o, --output FILE | UART output (TX) to FILE, default: stdout (`-d`: prog.out) |
+| -n, --max-instr N | stop after N instructions, default: no limit |
 | -h, --help        | show this help and exit |
 
 **Reminder:** `--log FILE` does not work here. Use `--log=FILE` or `-lFILE`.
