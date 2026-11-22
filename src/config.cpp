@@ -43,7 +43,9 @@ TimingConfig::TimingConfig() {
         {"lat_fdiv", &lat_fdiv}, {"lat_fsqrt", &lat_fsqrt},
         {"lat_fcmp", &lat_fcmp}, {"lat_fcvt", &lat_fcvt}, {"lat_fmv", &lat_fmv},
         {"lat_fsgnj", &lat_fsgnj},
-        {"lat_mmio", &lat_mmio}, {"uart_tx_cycles", &uart_tx_cycles}, {"miss_penalty", &miss_penalty}, {"forward", &forward},
+        {"lat_mmio", &lat_mmio}, {"uart_byte_cycles", &uart_byte_cycles}, {"uart_fifo", &uart_fifo},
+        {"server_delay", &server_delay}, {"clk_mhz", &clk_mhz},
+         {"miss_penalty", &miss_penalty}, {"forward", &forward},
         {"cache_ways", &cache_ways}, {"cache_offset_bits", &cache_offset_bits}, {"cache_index_bits", &cache_index_bits},
         {"bp_enable", &bp_enable}, {"use_gshare", &use_gshare}, {"ghr_width", &ghr_width},
         {"ras_enable", &ras_enable}, {"ras_depth", &ras_depth}

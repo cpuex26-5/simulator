@@ -1,5 +1,7 @@
 #include "timing.hpp"
 #include <algorithm>
+#include <cstdio>
+#include "mmio.hpp"
 
 void Timing::account(const Decoded& d, const ExecInfo& info) {
 
@@ -167,10 +169,26 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     else if (d.op == Op::FSW) b[MEM] = std::max({e[EX], pb[WB], fready[d.rs2]});              // load->store with same rs2 can forwarding MEM->MEM (fpu)
     else b[MEM] = std::max(e[EX], pb[WB]);
     if (info.is_mem) {
-        if (info.mem_addr == UART_TX_DATA && Op::SB <= d.op && d.op <= Op::SW) {   // TX store: core stalls until UART idle (no TX FIFO)
-            b[MEM] = std::max(b[MEM], tx_busy_until);
-            e[MEM] = b[MEM] + cfg.lat_mmio;
-            tx_busy_until = e[MEM] + cfg.uart_tx_cycles;  // start + 8 data + stop bits
+        if (info.mem_addr == UART_TX_DATA && Op::SB <= d.op && d.op <= Op::SW) {   // TX store: into the TX FIFO, stalls only when full
+            uint64_t t = b[MEM];
+            while (!tx_start.empty() && tx_start.front() <= t) tx_start.pop_front();   // those bytes already left the FIFO
+            if (tx_start.size() >= cfg.uart_fifo) { t = tx_start.front(); tx_start.pop_front(); }   // full: wait until one leaves
+            e[MEM] = t + cfg.lat_mmio;
+            uint64_t start = std::max(e[MEM], tx_done);
+            tx_start.push_back(start);
+            tx_done = start + cfg.uart_byte_cycles;
+            if (!aa_seen && uart_aa_sent()) { aa_seen = true; aa_done = tx_done; }   // functional ran first: this store was the 0xaa
+        }
+        else if (info.mem_addr == UART_RX_DATA && Op::LB <= d.op && d.op <= Op::LHU && uart_rx_size()) {   // (no input: plain MMIO below)   // RX load: blocks until the byte has arrived
+            uint64_t arrive = aa_done + cfg.server_delay + (rx_k + 1) * cfg.uart_byte_cycles;   // server sends back to back
+            e[MEM] = std::max(b[MEM], arrive) + cfg.lat_mmio;
+            if (!overrun_warned && rx_k + cfg.uart_fifo < uart_rx_size()
+                && aa_done + cfg.server_delay + (rx_k + 1 + cfg.uart_fifo) * cfg.uart_byte_cycles <= b[MEM]) {
+                fprintf(stderr, "uart: RX FIFO overrun at input byte %llu (cycle %llu): board would lose input\n",
+                        (unsigned long long)rx_k, (unsigned long long)b[MEM]);
+                overrun_warned = true;
+            }
+            rx_k++;
         }
         else if (info.mem_addr >= 0xffff0000)   // MMIO 
             e[MEM] = b[MEM] + cfg.lat_mmio;

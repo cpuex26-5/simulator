@@ -1,4 +1,5 @@
 #pragma once            // guard: safe to include many times
+#include <deque>
 #include "sim.hpp"
 #include "branch.hpp"
 #include "cache.hpp"
@@ -11,7 +12,13 @@ struct Timing{
     uint64_t b[5] = {0}, e[5] = {0};            // start/end time of 5-stage
     uint64_t pb[5] = {0}, pe[5] = {0};          // previous start/end time of 5-stage
     uint64_t ready[32] = {}, fready[32] = {};
-    uint64_t tx_busy_until = 0;                 // UART TX idle from this cycle (sw to TX_DATA stalls until then)
+    // UART (TX FIFO + wire, RX arrival from server.py)
+    std::deque<uint64_t> tx_start;              // wire start time of queued TX bytes not yet on the wire
+    uint64_t tx_done = 0;                       // wire finishes the last queued TX byte
+    uint64_t aa_done = 0;                       // wire finishes the 0xaa (valid when aa_seen)
+    bool aa_seen = false;
+    uint64_t rx_k = 0;                          // RX bytes read so far
+    bool overrun_warned = false;
     uint64_t instr_cnt[(int)Op::INVALID + 1] = {}; // executions per op (index = Op), Stat Report with -t
     TimingConfig cfg;                           // first: branch and cache are built from it
     Branch branch{cfg};

@@ -51,7 +51,8 @@ Usage:
 | log               | -     | optional specified path or trace.log  |
 | stat report       | -     | cerr |
 
-UART input is never stdin: stdin carries debugger commands (`-d`). Without `-i`, RX_VALID stays 0, and a program that keeps polling for input halts with a message.
+With `-i` the server.py handshake is on: TX bytes up to and including the first `0xaa` are dropped (server.py consumes them), and RX stays empty until the program has sent that `0xaa`; reading RX before it halts with a message, and ending without it warns. Without `-i` there is no handshake (programs without input keep printing as before).
+UART input is never stdin: stdin carries debugger commands (`-d`). Without `-i`, RX_VALID stays 0, and a program that keeps polling for input halts with a message. Reading UART_RX_DATA with no input left halts with the same message (the board would wait forever).
 UART files are opened in binary mode, so a PPM written via TX is byte-exact. stdout carries only the program's UART output:
 ```
 ./sim -i contest.sld -o output.ppm prog.bin
@@ -167,7 +168,7 @@ b[MEM] = max(e[EX], pb[WB], ready[rs2])
 | IF | `lat_IF` |
 | ID | `lat_ID` |
 | EX | int: `lat_alu` / fpu `lat_fadd`, `lat_fmul`, etc. |
-| MEM | load/store `lat_mem` (+ `miss_penalty` on cache miss); MMIO `lat_mmio`, no cache; store to UART_TX_DATA first waits until the UART is idle (`uart_tx_cycles` after the previous TX store); else `1` |
+| MEM | load/store `lat_mem` (+ `miss_penalty` on cache miss); MMIO `lat_mmio`, no cache; store to UART_TX_DATA goes into the TX FIFO (`uart_fifo` bytes, one byte per `uart_byte_cycles` on the wire) and stalls only when the FIFO is full; load from UART_RX_DATA waits until the byte has arrived (0xaa done + `server_delay` + n x `uart_byte_cycles`); else `1` |
 | WB | `lat_WB` |
 
 ### Written reg is ready when:
@@ -194,6 +195,8 @@ IF predicts the next pc; EX checks it.
 | update | BTB/PHT/GHR written at EX: seen by fetches from `e[EX]` (pending queue). RAS updated in program order |
 
 Stat Report prints hit rate per kind (`bp branch`, `bp jal`, `bp return`, `bp jalr`) with `-t`.
+
+With `-t`, Stat Report also prints `UART drained` (cycle the last TX byte is on the wire = end of a board run) and, if the program sent 0xaa, `server.py time` (first data byte sent .. last byte received, clk and seconds at `clk_mhz`); a warning appears if the program reads RX so late that the board's RX FIFO would have overflowed.
 
 With `-t`, Stat Report also lists how many times each instruction ran, most executed first (`instr_cnt[]` in `Timing`; `stat_sort 0` in `config/opt.cfg` or `-t=nosort` keeps enum order, to diff two runs):
 ```
@@ -238,7 +241,10 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `lat_fmv`      | 1 |
 | `lat_fsgnj`    | 1 |
 | `lat_mmio`     | 1 |
-| `uart_tx_cycles` | 10420 |
+| `uart_byte_cycles` | 5200 (60 MHz / 115200 baud, 10 bits x 520 clk; RX and TX) |
+| `uart_fifo`    | 256 (RX and TX FIFO depth, mmio_controller.sv) |
+| `server_delay` | 0 (clk from 0xaa leaving the wire to the first data byte starting; measure on board) |
+| `clk_mhz`      | 60 (only for the seconds in the Stat Report) |
 | `miss_penalty` | 20 |
 | `cache_ways`   | 1 (1 = direct-mapped; LRU replacement) |
 | `cache_offset_bits` | 4 (line = 1 << 4 = 16 B) |

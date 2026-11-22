@@ -35,6 +35,7 @@ static void usage(const char *prog, FILE *out) {
         "  -l, --log[=FILE]   write trace to FILE, default to trace.log\n"
         "  -i, --input FILE   UART input (RX) from FILE, default: no input\n"
         "                     converted like server.py -d: .sld/.txt -> 4-byte words, else raw\n"
+        "                     program must send 0xaa first (server.py handshake)\n"
         "  -o, --output FILE  UART output (TX) to FILE, default: stdout (-d: <program>.out)\n"
         "  -h, --help         show this help and exit\n",
         prog);
@@ -160,6 +161,15 @@ int main(int argc, char **argv)
 
     if (opt.timing) {   // timing stats exist only with -t
         cerr << setw(16) << "cycle count" << timing.e[WB] << "\n";
+        if (timing.tx_done) {   // the board run ends when the last TX byte is on the wire
+            cerr << setw(16) << "UART drained" << timing.tx_done << "\n";
+            if (timing.aa_seen) {   // server.py elapsed_time: first data byte sent .. last PPM byte received
+                uint64_t clk = timing.tx_done - timing.aa_done - timing.cfg.server_delay;
+                cerr << setw(16) << "server.py time" << clk << " (" << fixed << setprecision(4)
+                     << (double)clk / ((double)timing.cfg.clk_mhz * 1e6) << " s @" << timing.cfg.clk_mhz << "MHz)\n"
+                     << defaultfloat << setprecision(6);
+            }
+        }
 
         // hit rates, "/" lined up: width = digits of the largest total
         uint64_t most = timing.cache.tick;
