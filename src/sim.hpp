@@ -110,5 +110,6 @@ struct ExecInfo { bool taken, is_mem, is_store; uint32_t pc, mem_addr, next_pc; 
 
 extern uint32_t imem[IMEM_WORDS];
 extern uint8_t *dmem;
+extern uint32_t prog_bytes;
 extern uint32_t reg[32], freg[32], pc;
 extern bool halted;

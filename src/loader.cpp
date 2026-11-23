@@ -28,6 +28,7 @@ bool loader(const char* path) {
     if (!f) { perror(path); return false; }
     size_t n = fread(dmem, 1, DMEM_BYTES, f);           // whole image -> data memory (begin at 0x0)
     fclose(f);
+    prog_bytes = (uint32_t)n;
     memcpy((uint8_t *)imem, dmem,
            n < IMEM_WORDS * 4 ? n : IMEM_WORDS * 4);    // same image -> instruction memory
 

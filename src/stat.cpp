@@ -16,8 +16,11 @@ static const char *KIND_NAME[5] = {"", "branch", "jal", "return", "jalr"};    //
 
 static double percent(uint64_t h, uint64_t n) { return n ? 100 * (double)h / (double)n : 0; }
 
-// server.py elapsed_time: first data byte sent .. last PPM byte received
-static uint64_t server_clk(const Timing &t) { return t.tx_done - t.aa_done - t.cfg.server_delay; }
+// server.py -p program send: 4-byte length + program file, back to back on the wire
+static uint64_t send_clk(const Timing &t) { return (4 + (uint64_t)prog_bytes) * t.cfg.uart_byte_cycles; }
+// server.py elapsed_time: program send start .. last PPM byte received
+// program starts right after its last byte (boot loader time ignored), so add the send to UART drained
+static uint64_t server_clk(const Timing &t) { return send_clk(t) + t.tx_done; }
 static double server_sec(const Timing &t) { return (double)server_clk(t) / ((double)t.cfg.clk_mhz * 1e6); }
 
 // per-instruction execution count (count, op), most executed first unless !sort
@@ -45,7 +48,8 @@ void stat_print(uint64_t instr_count, const Timing *timing, bool sort_it) {
     if (t.tx_done) {   // the board run ends when the last TX byte is on the wire
         cerr << setw(16) << "UART drained" << t.tx_done << "\n";
         if (t.aa_seen)
-            cerr << setw(16) << "server.py time" << server_clk(t) << " (" << fixed << setprecision(4)
+            cerr << setw(16) << "program send" << send_clk(t) << "\n"
+                 << setw(16) << "server.py time" << server_clk(t) << " (" << fixed << setprecision(4)
                  << server_sec(t) << " s @" << t.cfg.clk_mhz << "MHz)\n" << defaultfloat << setprecision(6);
     }
 
@@ -77,7 +81,7 @@ void stat_print(uint64_t instr_count, const Timing *timing, bool sort_it) {
 
 // ---- JSON, --json FILE ----
 // Same numbers as the text report; keys missing when not measured (no -t, no UART TX, no 0xaa).
-//   { "instr_count": N, "cycle_count": N, "uart_drained": N,
+//   { "instr_count": N, "cycle_count": N, "uart_drained": N, "program_send": N,
 //     "server_py_time": { "clk": N, "seconds": X, "clk_mhz": N },
 //     "cache": { "hits": N, "total": N, "percent": X },
 //     "branch": { "branch": {...}, "jal": {...}, "return": {...}, "jalr": {...} },   same fields as cache
@@ -98,7 +102,8 @@ bool stat_json(const char *path, uint64_t instr_count, const Timing *timing, boo
         if (t.tx_done) {
             f << ",\n  \"uart_drained\": " << t.tx_done;
             if (t.aa_seen)
-                f << ",\n  \"server_py_time\": {\"clk\": " << server_clk(t) << ", \"seconds\": " << setprecision(4)
+                f << ",\n  \"program_send\": " << send_clk(t)
+                  << ",\n  \"server_py_time\": {\"clk\": " << server_clk(t) << ", \"seconds\": " << setprecision(4)
                   << server_sec(t) << ", \"clk_mhz\": " << t.cfg.clk_mhz << "}";
         }
         f << ",\n  \"cache\": ";

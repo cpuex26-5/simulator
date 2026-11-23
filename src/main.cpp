@@ -22,6 +22,7 @@ using namespace std;
 
 uint32_t imem[IMEM_WORDS];          // program instruction memory
 uint8_t *dmem;                      // data: dmem = calloc(DMEM_BYTES, 1);
+uint32_t prog_bytes;                // program image size in bytes, set by loader
 uint32_t reg[32], freg[32], pc;
 bool halted;
 

@@ -198,7 +198,7 @@ IF predicts the next pc; EX checks it.
 
 Stat Report prints hit rate per kind (`bp branch`, `bp jal`, `bp return`, `bp jalr`) with `-t`.
 
-With `-t`, Stat Report also prints `UART drained` (cycle the last TX byte is on the wire = end of a board run) and, if the program sent 0xaa, `server.py time` (first data byte sent .. last byte received, clk and seconds at `clk_mhz`); a warning appears if the program reads RX so late that the board's RX FIFO would have overflowed.
+With `-t`, Stat Report also prints `UART drained` (cycle the last TX byte is on the wire = end of a board run) and, if the program sent 0xaa, `program send` (server.py `-p`: (4-byte length + program file) x `uart_byte_cycles`) and `server.py time` (program send start .. last byte received = `program send` + `UART drained`, clk and seconds at `clk_mhz`; boot loader time not counted); a warning appears if the program reads RX so late that the board's RX FIFO would have overflowed.
 
 With `-t`, Stat Report also lists how many times each instruction ran, most executed first (`instr_cnt[]` in `Timing`; `stat_sort 0` in `config/opt.cfg` or `-t=nosort` keeps enum order, to diff two runs):
 ```
