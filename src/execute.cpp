@@ -34,7 +34,17 @@ static void mmio_fault(uint32_t addr, const char *op) {
     halted = true;
 }
 
+// misaligned access check: DMEM is word-addressed with byte strobes (fpu-memory),
+// so a word must start at a multiple of 4 and a half at a multiple of 2
+static bool aligned(uint32_t addr, int bytes, const char *op) {
+    if ((addr & (bytes - 1)) == 0) return true;
+    fprintf(stderr, "misaligned %s: addr=0x%08x size=%d pc=0x%08x\n", op, addr, bytes, pc);
+    halted = true;
+    return false;
+}
+
 static uint32_t load(uint32_t addr, int bytes) {
+    if (!aligned(addr, bytes, "load")) return 0;
     switch (addr) {
     case UART_RX_DATA:      return uart_rx();           // MMIO read bits[7:0] from uart
     case UART_STATUS:       return uart_status();       // MMIO read 4-bit status
@@ -47,6 +57,7 @@ static uint32_t load(uint32_t addr, int bytes) {
 }
 
 static void store(uint32_t addr, uint32_t v, int bytes) {
+    if (!aligned(addr, bytes, "store")) return;
     switch (addr) {
     case UART_TX_DATA:      uart_tx(v & 0xff); return;     // MMIO write bits[7:0] from uart
     case SEVENSEG_DATA:     seven_seg(v); return;          // 7seg write bits[31:0]
@@ -159,6 +170,13 @@ ExecInfo execute(const Decoded& d) {
         next_pc = pc + d.imm;       // branch target
 
     reg[0] = 0;                     // x0 is hardwired to 0
+
+    // stack/heap check: stack grows down from sp, heap grows up from hp; sp below hp = overlap.
+    // skipped while sp is 0: start code may set hp (gp) before sp.
+    if (reg[SP] && reg[SP] < reg[HP]) {
+        fprintf(stderr, "stack and heap overlap: sp=0x%08x hp=0x%08x pc=0x%08x\n", reg[SP], reg[HP], pc);
+        halted = true;
+    }
     info.next_pc = next_pc;         // real next pc, checked against branch prediction
 
     bool jump = d.op == Op::JAL || d.op == Op::JALR || info.taken;

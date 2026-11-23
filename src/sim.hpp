@@ -13,6 +13,9 @@
 
 #define ENTRY 0x00000000
 
+#define SP 2                        // stack pointer x2: start code sets it to the end of DMEM, grows down
+#define HP 3                        // heap pointer x3 (gp): hamal regHp = Gp (Emit.hs), grows up
+
 enum class Op : uint8_t {
     // 0000011 (3)   I-type   loads
     LB,       // rd = SignExt([Address]7:0)            load byte
