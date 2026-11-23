@@ -13,6 +13,21 @@ static void mem_fault(uint32_t addr) {
     halted = true;
 }
 
+// jump target check: word-aligned, inside the loaded program image.
+// The .bin has no text/data split, so "text" = [ENTRY, end of image), capped at IMEM.
+static bool jump_ok(uint32_t target) {
+    uint32_t end = prog_bytes < IMEM_WORDS * 4 ? prog_bytes : IMEM_WORDS * 4;
+    if (target & 3)
+        fprintf(stderr, "jump target not word-aligned: target=0x%08x pc=0x%08x\n", target, pc);
+    else if (target >= end)
+        fprintf(stderr, "jump target outside text: target=0x%08x pc=0x%08x (text 0x%08x-0x%08x)\n",
+                target, pc, ENTRY, end);
+    else
+        return true;
+    halted = true;
+    return false;
+}
+
 // MMIO range but not a readable/writable register for this direction
 static void mmio_fault(uint32_t addr, const char *op) {
     fprintf(stderr, "MMIO: invalid %s at addr=0x%08x pc=0x%08x (wrong direction or unmapped)\n", op, addr, pc);
@@ -145,6 +160,9 @@ ExecInfo execute(const Decoded& d) {
 
     reg[0] = 0;                     // x0 is hardwired to 0
     info.next_pc = next_pc;         // real next pc, checked against branch prediction
+
+    bool jump = d.op == Op::JAL || d.op == Op::JALR || info.taken;
+    if (jump && !jump_ok(next_pc)) return info;     // halt, pc stays at the jump
     pc = next_pc;
     return info;
 }
