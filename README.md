@@ -265,10 +265,10 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `lat_fmv`      | 1 |
 | `lat_fsgnj`    | 1 |
 | `lat_mmio`     | 1 |
-| `uart_byte_cycles` | 5200 (60 MHz / 115200 baud, 10 bits x 520 clk; RX and TX) |
+| `uart_byte_cycles` | 6940 (80 MHz / 115200 baud, 10 bits x 694 clk; RX and TX) |
 | `uart_fifo`    | 256 (RX and TX FIFO depth, mmio_controller.sv) |
 | `server_delay` | 0 (clk from 0xaa leaving the wire to the first data byte starting; measure on board) |
-| `clk_mhz`      | 60 (only for the seconds in the Stat Report) |
+| `clk_mhz`      | 80 (core board run 2026-11-23; only for the seconds in the Stat Report) |
 | `miss_penalty` | 20 |
 | `cache_ways`   | 1 (1 = direct-mapped; LRU replacement) |
 | `cache_offset_bits` | 4 (line = 1 << 4 = 16 B) |
