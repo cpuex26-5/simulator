@@ -187,6 +187,7 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
                 fprintf(stderr, "uart: RX FIFO overrun at input byte %llu (cycle %llu): board would lose input\n",
                         (unsigned long long)rx_k, (unsigned long long)b[MEM]);
                 overrun_warned = true;
+                abnormal = true;            // board fails: input lost, exit status 2 (run goes on)
             }
             rx_k++;
         }

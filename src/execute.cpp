@@ -9,8 +9,7 @@
 // Memory is little-endian, like RISC-V.
 
 static void mem_fault(uint32_t addr) {
-    fprintf(stderr, "memory access out of range: addr=0x%08x pc=0x%08x\n", addr, pc);
-    halted = true;
+    fault("memory access out of range: addr=0x%08x pc=0x%08x\n", addr, pc);
 }
 
 // jump target check: word-aligned, inside the loaded program image.
@@ -18,28 +17,25 @@ static void mem_fault(uint32_t addr) {
 static bool jump_ok(uint32_t target) {
     uint32_t end = prog_bytes < IMEM_WORDS * 4 ? prog_bytes : IMEM_WORDS * 4;
     if (target & 3)
-        fprintf(stderr, "jump target not word-aligned: target=0x%08x pc=0x%08x\n", target, pc);
+        fault("jump target not word-aligned: target=0x%08x pc=0x%08x\n", target, pc);
     else if (target >= end)
-        fprintf(stderr, "jump target outside text: target=0x%08x pc=0x%08x (text 0x%08x-0x%08x)\n",
-                target, pc, ENTRY, end);
+        fault("jump target outside text: target=0x%08x pc=0x%08x (text 0x%08x-0x%08x)\n",
+              target, pc, ENTRY, end);
     else
         return true;
-    halted = true;
     return false;
 }
 
 // MMIO range but not a readable/writable register for this direction
 static void mmio_fault(uint32_t addr, const char *op) {
-    fprintf(stderr, "MMIO: invalid %s at addr=0x%08x pc=0x%08x (wrong direction or unmapped)\n", op, addr, pc);
-    halted = true;
+    fault("MMIO: invalid %s at addr=0x%08x pc=0x%08x (wrong direction or unmapped)\n", op, addr, pc);
 }
 
 // misaligned access check: DMEM is word-addressed with byte strobes (fpu-memory),
 // so a word must start at a multiple of 4 and a half at a multiple of 2
 static bool aligned(uint32_t addr, int bytes, const char *op) {
     if ((addr & (bytes - 1)) == 0) return true;
-    fprintf(stderr, "misaligned %s: addr=0x%08x size=%d pc=0x%08x\n", op, addr, bytes, pc);
-    halted = true;
+    fault("misaligned %s: addr=0x%08x size=%d pc=0x%08x\n", op, addr, bytes, pc);
     return false;
 }
 
@@ -161,8 +157,7 @@ ExecInfo execute(const Decoded& d) {
 
     case Op::INVALID:
     default:
-        fprintf(stderr, "invalid instruction at pc=0x%08x (word 0x%08x)\n", pc, imem[pc >> 2]);
-        halted = true;
+        fault("invalid instruction at pc=0x%08x (word 0x%08x)\n", pc, imem[pc >> 2]);
         break;
     }
 
@@ -174,8 +169,7 @@ ExecInfo execute(const Decoded& d) {
     // stack/heap check: stack grows down from sp, heap grows up from hp; sp below hp = overlap.
     // skipped while sp is 0: start code may set hp (gp) before sp.
     if (reg[SP] && reg[SP] < reg[HP]) {
-        fprintf(stderr, "stack and heap overlap: sp=0x%08x hp=0x%08x pc=0x%08x\n", reg[SP], reg[HP], pc);
-        halted = true;
+        fault("stack and heap overlap: sp=0x%08x hp=0x%08x pc=0x%08x\n", reg[SP], reg[HP], pc);
     }
     info.next_pc = next_pc;         // real next pc, checked against branch prediction
 

@@ -34,6 +34,8 @@
 | -j, --json[=FILE] | also write the Stat Report to FILE as JSON (timing keys need `-t`), default: `<program>.json` in the current dir; see Stat Report JSON |
 | -h, --help        | show this help and exit |
 
+**Exit status:** 0 = normal halt (ecall / ebreak / debugger quit), 1 = usage or setup error (bad option, file not found), 2 = runtime fault (error message; use `-d` to inspect the halt in the TUI) or board-fail warning (program never sent 0xaa, RX FIFO overrun with `-t`).
+
 **Reminder:** `--log FILE` and `--json FILE` do not work here (optional argument). Use `--log=FILE` / `-lFILE`, `--json=FILE` / `-jFILE`.
 
 ### RISC-V Assembler

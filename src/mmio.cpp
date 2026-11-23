@@ -157,8 +157,10 @@ bool mmio_init(const char *in_path, const char *out_path) {
 }
 
 void mmio_close() {
-    if (handshake && !aa_sent)
+    if (handshake && !aa_sent) {    // board fails: server.py waits forever, exit status 2
         fprintf(stderr, "uart: program never sent 0xaa; server.py would still be waiting (-o output empty)\n");
+        abnormal = true;
+    }
     handshake = aa_sent = false;
     if (uart_out) fflush(uart_out);
     if (uart_out && uart_out != stdout) fclose(uart_out);
@@ -171,13 +173,11 @@ void mmio_close() {
 
 uint32_t uart_rx() {
     if (handshake && !aa_sent) {    // server.py wait_for_0xaa: it sends nothing before the 0xaa
-        fprintf(stderr, "uart: program reads RX before sending 0xaa; server.py would wait forever (pc=0x%08x), halting\n", pc);
-        halted = true;
+        fault("uart: program reads RX before sending 0xaa; server.py would wait forever (pc=0x%08x), halting\n", pc);
         return 0;
     }
     if (!rx_has_byte()) {           // board: RX_DATA read blocks until a byte comes, so with no input left it hangs
-        fprintf(stderr, "uart: program waits for input but input is at EOF (pc=0x%08x), halting\n", pc);
-        halted = true;
+        fault("uart: program waits for input but input is at EOF (pc=0x%08x), halting\n", pc);
         return 0;
     }
     rx_spin = 0;
@@ -198,8 +198,7 @@ uint32_t uart_status() {
         s |= UART_RX_VALID;
         rx_spin = 0;
     } else if (++rx_spin >= SPIN_LIMIT) {   // polling RX forever with nothing left
-        fprintf(stderr, "uart: program waits for input but input is at EOF (pc=0x%08x), halting\n", pc);
-        halted = true;
+        fault("uart: program waits for input but input is at EOF (pc=0x%08x), halting\n", pc);
     }
     return s;                       // RX_ERROR / RX_OVERRUN never set in sim
 }

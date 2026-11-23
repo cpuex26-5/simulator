@@ -8,6 +8,7 @@
 #include <string>
 #include <cstring>
 #include <cerrno>
+#include <cstdarg>
 #include "sim.hpp"
 #include "loader.hpp"
 #include "decode.hpp"
@@ -25,6 +26,17 @@ uint8_t *dmem;                      // data: dmem = calloc(DMEM_BYTES, 1);
 uint32_t prog_bytes;                // program image size in bytes, set by loader
 uint32_t reg[32], freg[32], pc;
 bool halted;
+bool abnormal;                      // set by fault() or a board-fail warning (no 0xaa, RX overrun): exit status 2
+
+// abnormal exit: print the error to stderr, then halt with abnormal = true
+void fault(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+    halted = true;
+    abnormal = true;
+}
 
 static void usage(const char *prog, FILE *out) {
     fprintf(out,
@@ -155,13 +167,13 @@ int main(int argc, char **argv)
     uint64_t instr_count = 0;
     while (!halted) { // loop: fetch -> decode -> debug -> execute -> stats -> log
         if (max_instr && instr_count >= max_instr) {    // -n limit reached
-            fprintf(stderr, "max instr count %llu reached (pc=0x%08x), halting\n", (unsigned long long)max_instr, pc);
+            fault("max instr count %llu reached (pc=0x%08x), halting\n", (unsigned long long)max_instr, pc);
             break;
         }
         instr_count++;
 
         // fetch
-        if (pc >> 2 >= IMEM_WORDS) { fprintf(stderr, "pc out of IMEM: 0x%08x\n", pc); break; }
+        if (pc >> 2 >= IMEM_WORDS) { fault("pc out of IMEM: 0x%08x\n", pc); break; }
         uint32_t inst = imem[pc >> 2];
 
         // decode
@@ -193,4 +205,5 @@ int main(int argc, char **argv)
     const Timing *t = opt.timing ? &timing : nullptr;     // timing stats exist only with -t
     stat_print(instr_count, t, opt.stat_sort);
     if (jsonpath && !stat_json(jsonpath, instr_count, t, opt.stat_sort)) return 1;
+    return abnormal ? 2 : 0;   // 0 normal halt, 1 usage / setup error, 2 runtime fault
 }
