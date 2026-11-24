@@ -39,6 +39,9 @@ static bool aligned(uint32_t addr, int bytes, const char *op) {
     return false;
 }
 
+// per DMEM byte: stored yet? (board never initializes DMEM; load of unwritten byte warns)
+static bool written[DMEM_BYTES];
+
 static uint32_t load(uint32_t addr, int bytes) {
     if (!aligned(addr, bytes, "load")) return 0;
     switch (addr) {
@@ -47,6 +50,11 @@ static uint32_t load(uint32_t addr, int bytes) {
     }
     if (addr >= 0xffff0000) { mmio_fault(addr, "load"); return 0; }
     if ((uint64_t)addr + bytes > DMEM_BYTES) { mem_fault(addr); return 0; }
+    for (int i = 0; i < bytes; i++)
+        if (!written[addr + i]) {
+            fprintf(stderr, "warning: load before any store: addr=0x%08x size=%d pc=0x%08x\n", addr, bytes, pc);
+            break;
+        }
     uint32_t v = 0;
     std::memcpy(&v, dmem + addr, bytes);
     return v;
@@ -60,6 +68,7 @@ static void store(uint32_t addr, uint32_t v, int bytes) {
     }
     if (addr >= 0xffff0000) { mmio_fault(addr, "store"); return; }
     if ((uint64_t)addr + bytes > DMEM_BYTES) { mem_fault(addr); return; }
+    for (int i = 0; i < bytes; i++) written[addr + i] = true;
     std::memcpy(dmem + addr, &v, bytes);
 }
 
