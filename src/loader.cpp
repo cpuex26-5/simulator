@@ -26,12 +26,9 @@ data:       initial data — float constants, global arrays, strings
 bool loader(const char* path) {
     FILE *f = fopen(path, "rb");
     if (!f) { perror(path); return false; }
-    size_t n = fread(dmem, 1, DMEM_BYTES, f);           // whole image -> data memory (begin at 0x0)
+    size_t n = fread(imem, 1, IMEM_WORDS * 4, f);       // image -> instruction memory only (board: DMEM not initialized)
     fclose(f);
     prog_bytes = (uint32_t)n;
-    memcpy((uint8_t *)imem, dmem,
-           n < IMEM_WORDS * 4 ? n : IMEM_WORDS * 4);    // same image -> instruction memory
-
     pc = ENTRY;
     return true;
 }

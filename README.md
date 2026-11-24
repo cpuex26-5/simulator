@@ -36,6 +36,8 @@
 
 **Exit status:** 0 = normal halt (ecall / ebreak / debugger quit), 1 = usage or setup error (bad option, file not found), 2 = runtime fault (error message; use `-d` to inspect the halt in the TUI) or board-fail warning (program never sent 0xaa, RX FIFO overrun with `-t`).
 
+**Memory:** `prog.bin` is loaded into IMEM at 0 only, like the board's boot loader; DMEM starts unwritten (all 0 in sim, not initialized on board).
+
 **Reminder:** `--log FILE` and `--json FILE` do not work here (optional argument). Use `--log=FILE` / `-lFILE`, `--json=FILE` / `-jFILE`.
 
 ### RISC-V Assembler
