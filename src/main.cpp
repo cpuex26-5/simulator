@@ -9,6 +9,8 @@
 #include <cstring>
 #include <cerrno>
 #include <cstdarg>
+#include <chrono>
+#include <iomanip>
 #include "sim.hpp"
 #include "loader.hpp"
 #include "decode.hpp"
@@ -73,6 +75,7 @@ static string program_file(const char *path, const char *ext) {
 
 int main(int argc, char **argv)
 {
+    auto wall_start = chrono::steady_clock::now();     // sim run time: main entry
     Timing timing;
     Log log;
     OptConfig opt;              // default config in opt.cfg
@@ -206,5 +209,21 @@ int main(int argc, char **argv)
     const Timing *t = opt.timing ? &timing : nullptr;     // timing stats exist only with -t
     stat_print(t, opt.stat_sort);
     if (jsonpath && !stat_json(jsonpath, t, opt.stat_sort)) return 1;
+
+    // sim run time: main exit, then the options in effect that change it (opt.cfg defaults + flags):
+    // -t timing model, -d debug screens (time includes the wait), -l trace writes, -i input (run length), -n instr limit
+    double wall_sec = chrono::duration<double>(chrono::steady_clock::now() - wall_start).count();
+    cerr << "\n"
+         << left << setw(16) << "sim run time" << fixed << setprecision(3) << wall_sec << " s  ("
+         << defaultfloat << setprecision(6);
+    string opts;
+    if (opt.timing)  opts += " -t";
+    if (opt.debug)   opts += " -d";
+    if (opt.log)     opts += " -l";
+    if (inpath)      opts += string(" -i ") + inpath;
+    if (max_instr)   opts += " -n " + to_string(max_instr);
+    cerr << (opts.empty() ? "no options" : opts.substr(1)) << ")\n";
+    // sim run time    0.011 s  (-t -i contest.sld)
+    
     return abnormal ? 2 : 0;   // 0 normal halt, 1 usage / setup error, 2 runtime fault
 }
