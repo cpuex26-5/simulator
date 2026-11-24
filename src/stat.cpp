@@ -37,7 +37,7 @@ static vector<pair<uint64_t, int>> instr_counts(const Timing &t, bool sort_it) {
 
 // ---- text, stderr ----
 
-void stat_print(uint64_t instr_count, const Timing *timing, bool sort_it) {
+void stat_print(const Timing *timing, bool sort_it) {
     cerr << "\n\n"
     "==== Stat Report ====\n" << left
     << setw(16) << "instr count" << instr_count << "\n";     // no miss branch counted
@@ -87,7 +87,7 @@ void stat_print(uint64_t instr_count, const Timing *timing, bool sort_it) {
 //     "branch": { "branch": {...}, "jal": {...}, "return": {...}, "jalr": {...} },   same fields as cache
 //     "instr": { "lw": N, "addi": N, ... } }                                          per-instr count, same order as text
 
-bool stat_json(const char *path, uint64_t instr_count, const Timing *timing, bool sort_it) {
+bool stat_json(const char *path, const Timing *timing, bool sort_it) {
     ofstream f(path);
     if (!f) { perror(path); return false; }
     f << fixed;

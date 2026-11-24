@@ -117,5 +117,6 @@ extern uint32_t prog_bytes;
 extern uint32_t reg[32], freg[32], pc;
 extern bool halted;
 extern bool abnormal;
+extern uint64_t instr_count;
 
 void fault(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

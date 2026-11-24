@@ -175,6 +175,7 @@ ExecInfo execute(const Decoded& d) {
 
     bool jump = d.op == Op::JAL || d.op == Op::JALR || info.taken;
     if (jump && !jump_ok(next_pc)) return info;     // halt, pc stays at the jump
+    if (abnormal) return info;                      // fault: pc stays at the faulting instr
     pc = next_pc;
     return info;
 }

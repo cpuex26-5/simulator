@@ -26,10 +26,12 @@ uint8_t *dmem;                      // data: dmem = calloc(DMEM_BYTES, 1);
 uint32_t prog_bytes;                // program image size in bytes, set by loader
 uint32_t reg[32], freg[32], pc;
 bool halted;
-bool abnormal;                      // set by fault() or a board-fail warning (no 0xaa, RX overrun): exit status 2
+bool abnormal;                      // set by fault() or a board-fail warning (no 0xaa, RX overrun): sim exits with status 2
+uint64_t instr_count;               // executed instructions (Stat Report)
 
 // abnormal exit: print the error to stderr, then halt with abnormal = true
 void fault(const char *fmt, ...) {
+    fflush(stdout);                 // program UART output sent before the fault prints first
     va_list ap;
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
@@ -164,17 +166,16 @@ int main(int argc, char **argv)
     if (opt.log) { log.f.open(logpath); if (!log.f) { perror(logpath); return 1; } }    // open logpath for log
 
     // main execution loop
-    uint64_t instr_count = 0;
     while (!halted) { // loop: fetch -> decode -> debug -> execute -> stats -> log
         if (max_instr && instr_count >= max_instr) {    // -n limit reached
             fault("max instr count %llu reached (pc=0x%08x), halting\n", (unsigned long long)max_instr, pc);
             break;
         }
-        instr_count++;
 
         // fetch
         if (pc >> 2 >= IMEM_WORDS) { fault("pc out of IMEM: 0x%08x\n", pc); break; }
         uint32_t inst = imem[pc >> 2];
+        instr_count++;                  // count only fetched instrs (pc out of IMEM is not one)
 
         // decode
         Decoded d = decode(inst);
@@ -203,7 +204,7 @@ int main(int argc, char **argv)
 
     // ---- Stat Report ----
     const Timing *t = opt.timing ? &timing : nullptr;     // timing stats exist only with -t
-    stat_print(instr_count, t, opt.stat_sort);
-    if (jsonpath && !stat_json(jsonpath, instr_count, t, opt.stat_sort)) return 1;
+    stat_print(t, opt.stat_sort);
+    if (jsonpath && !stat_json(jsonpath, t, opt.stat_sort)) return 1;
     return abnormal ? 2 : 0;   // 0 normal halt, 1 usage / setup error, 2 runtime fault
 }
