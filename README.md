@@ -213,7 +213,7 @@ lw                       975   25.54 %
 
 #### Stat Report JSON
 `-j` / `--json` writes the same numbers as JSON to `<program>.json` in the current dir (`-jFILE` / `--json=FILE` for another name), for compiler tests / CI; the text report on stderr stays.
-Keys appear only when measured: without `-t` only `instr_count`; `uart_drained` only if the program sent UART TX; `server_py_time` only after 0xaa.
+Keys appear only when measured: without `-t` only `instr_count` and `config`; `uart_drained` only if the program sent UART TX; `server_py_time` only after 0xaa.
 ```json
 {
   "instr_count": 1265,
@@ -226,12 +226,15 @@ Keys appear only when measured: without `-t` only `instr_count`; `uart_drained` 
   },
   "instr": {
     "addi": 723,
-    "add": 89
+    ...
+  },
+  "config": {
+    "lat_IF": 1,
+    ...
   }
 }
 ```
-(fib.bin with `-t`; `instr` cut to 2 of 15 lines here)
-`branch` kinds: `branch`, `jal`, `return`, `jalr` (only kinds that ran); `instr` = per-instr count, same order as the text report.
+`branch` kinds: `branch`, `jal`, `return`, `jalr` (only kinds that ran); `instr` = per-instr count, and `config` = keys in `timing.cfg`, same order as the text report.
 
 ### Forwarding Handled
 | #     | Path (hardware)                               | Producer → Consumer       | Bubbles   | Examples |
