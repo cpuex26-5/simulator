@@ -77,6 +77,12 @@ void stat_print(const Timing *timing, bool sort_it) {
              << "  " << setw(6) << percent(n, sum) << " %\n" << left;
         // addi               1234   32.31 %
     }
+
+    // timing.cfg keys in effect (file values, defaults for missing keys)
+    cerr << "\n---- config ----\n";
+    for (auto &[name, field] : TimingConfig::keys())
+        cerr << setw(18) << name << t.cfg.*field << "\n";
+        // miss_penalty      20
 }
 
 // ---- JSON, --json FILE ----
@@ -85,7 +91,8 @@ void stat_print(const Timing *timing, bool sort_it) {
 //     "server_py_time": { "clk": N, "seconds": X, "clk_mhz": N },
 //     "cache": { "hits": N, "total": N, "percent": X },
 //     "branch": { "branch": {...}, "jal": {...}, "return": {...}, "jalr": {...} },   same fields as cache
-//     "instr": { "lw": N, "addi": N, ... } }                                          per-instr count, same order as text
+//     "instr": { "lw": N, "addi": N, ... },                                           per-instr count, same order as text
+//     "config": { "lat_IF": N, ... } }                                                timing.cfg keys in effect, timing.cfg order
 
 bool stat_json(const char *path, const Timing *timing, bool sort_it) {
     ofstream f(path);
@@ -117,6 +124,10 @@ bool stat_json(const char *path, const Timing *timing, bool sort_it) {
         sep = "";
         for (auto &[n, o] : instr_counts(t, sort_it)) { f << sep << "\n    \"" << op_name((Op)o) << "\": " << n; sep = ","; }
         f << (*sep ? "\n  }" : "}");
+        f << ",\n  \"config\": {";
+        sep = "";
+        for (auto &[name, field] : TimingConfig::keys()) { f << sep << "\n    \"" << name << "\": " << t.cfg.*field; sep = ","; }
+        f << "\n  }";
     }
     f << "\n}\n";
     f.close();

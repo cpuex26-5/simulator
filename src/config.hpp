@@ -1,5 +1,7 @@
 #pragma once
 #include "sim.hpp"
+#include <vector>
+#include <utility>
 
 #define TIME_CONFIG_PATH "config/timing.cfg"
 #define OPT_CONFIG_PATH "config/opt.cfg"
@@ -29,6 +31,9 @@ struct TimingConfig{
     uint64_t ras_depth = 32; // >= 1
 
     TimingConfig();   // auto load config file (timing.cfg)
+
+    // every timing.cfg key (name, field), in timing.cfg order: load, Stat Report and --json all read this one table
+    static const std::vector<std::pair<const char*, uint64_t TimingConfig::*>> &keys();
 };
 
 struct OptConfig{
