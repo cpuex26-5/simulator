@@ -22,7 +22,9 @@ struct TimingConfig{
     uint64_t cache_ways = 1;         // 1 = direct-mapped
     uint64_t cache_offset_bits = 4;  // line = 1 << offset_bits bytes
     uint64_t cache_index_bits = 12;  // sets = 1 << index_bits (lines = sets * ways)
+    // forwarding
     uint64_t forward = 1;    // act as boolean; 0 = no forwarding
+    uint64_t load_forward = 1;   // 1 = load value forwarded from MEM (1 stall); 0 = only from WB like Core (2 stalls, load->store data stalls too); needs forward 1
     // branch prediction
     uint64_t bp_enable = 1;  // 0 = every control instr waits for EX
     uint64_t use_gshare = 0; // 0 = Bimodal, 1 = GShare

@@ -17,6 +17,7 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     e[ID] = b[ID] + cfg.lat_ID;
 
     // 3. EX, start when operands are ready
+    const bool load_fwd = cfg.forward && cfg.load_forward;   // load value from MEM; off = from WB only, store waits for its data in EX too
     uint64_t ok = 0;
     switch (d.op) {
     case Op::LB:
@@ -39,7 +40,7 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
 
     case Op::SB:
     case Op::SH:
-    case Op::SW:        ok = cfg.forward ? ready[d.rs1] : std::max(ready[d.rs1], ready[d.rs2]);  break;   // base, data (store uses only base in EX, load->store with same rs2 can forwarding MEM->MEM)
+    case Op::SW:        ok = load_fwd ? ready[d.rs1] : std::max(ready[d.rs1], ready[d.rs2]);  break;   // base, data (store uses only base in EX, load->store with same rs2 can forwarding MEM->MEM)
 
     case Op::ADD:
     case Op::SUB:
@@ -81,7 +82,7 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
 
     case Op::FLW:       ok = ready[d.rs1];  break;   // x base
 
-    case Op::FSW:       ok = cfg.forward ? ready[d.rs1] : std::max(ready[d.rs1], fready[d.rs2]);  break;   // base, data (store uses only base in EX, load->store with same rs2 can forwarding MEM->MEM)
+    case Op::FSW:       ok = load_fwd ? ready[d.rs1] : std::max(ready[d.rs1], fready[d.rs2]);  break;   // base, data (store uses only base in EX, load->store with same rs2 can forwarding MEM->MEM)
 
     case Op::FCVT_W_S:
     case Op::FMV_X_W:   ok = fready[d.rs1];  break;  // f source
@@ -204,14 +205,14 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     e[WB] = b[WB] + cfg.lat_WB;
 
     // Result ready: destination register usable from 
-    // if forward: e[EX] when not load / e[MEM] when load
+    // if forward: e[EX] when not load / e[MEM] when load (e[WB] if load_forward 0)
     // else: e[WB]
     switch (d.op) {
         case Op::LB:
         case Op::LH:
         case Op::LW:
         case Op::LBU:
-        case Op::LHU:       ready[d.rd] = std::max(ready[d.rd], cfg.forward ? e[MEM] : e[WB]);  break;  // load ready after MEM
+        case Op::LHU:       ready[d.rd] = std::max(ready[d.rd], load_fwd ? e[MEM] : e[WB]);  break;  // load ready after MEM (WB if load_forward 0)
 
         case Op::ADDI:
         case Op::SLLI:
@@ -267,7 +268,7 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
         case Op::FLT:
         case Op::FLE:       ready[d.rd] = std::max(ready[d.rd], cfg.forward ? e[EX] : e[WB]);  break;   // compare result -> x reg
 
-        case Op::FLW:       fready[d.rd] = std::max(fready[d.rd], cfg.forward ? e[MEM] : e[WB]);  break;    // load ready after MEM
+        case Op::FLW:       fready[d.rd] = std::max(fready[d.rd], load_fwd ? e[MEM] : e[WB]);  break;    // load ready after MEM (WB if load_forward 0)
 
         case Op::FSW:       break;   // no write
 

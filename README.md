@@ -180,7 +180,7 @@ b[MEM] = max(e[EX], pb[WB], ready[rs2])
 ### Written reg is ready when:
 | case | ready |
 | :-- | :-- |
-| load                  | `e[MEM]` |
+| load                  | `e[MEM]` (`load_forward 0`: `e[WB]`) |
 | non-load              | `e[EX]` |
 | if no forwarding, all | `e[WB]` |
 
@@ -251,6 +251,9 @@ add ..x5     IF  ID  --  --  EX  MEM     ready[x5] = e[WB] = 5
 ```
 This is for model behaviour description. **Real hardware build can focus only 1~3.**
 
+#### Core, 2026-11-23
+`load_forward 0`: rows 2 and 3 off, a load's value reaches the consumer only through WB (row 4), so `lw x5`→`add.. x5` and `lw x5`→`sw x5` both get 2 bubbles. Store data then waits in EX like other operands.
+
 ### Config
 `config/timing.cfg` (missing keys keep defaults in `config.hpp`)
 | key | val |
@@ -278,6 +281,7 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `cache_offset_bits` | 4 (line = 1 << 4 = 16 B) |
 | `cache_index_bits`  | 12 (sets = 1 << 12; lines = sets x ways; 64 KiB, team dcache.sv default) |
 | `forward`      | 1 |
+| `load_forward` | 1 (0 = load value from WB: 2 stalls, load->store data stalls too) |
 | `bp_enable`    | 1 (0 = every branch/jump waits for EX) |
 | `use_gshare`   | 0 (0 = Bimodal, 1 = GShare) |
 | `ghr_width`    | 8 (1..8) |
