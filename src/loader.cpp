@@ -27,8 +27,18 @@ bool loader(const char* path) {
     FILE *f = fopen(path, "rb");
     if (!f) { perror(path); return false; }
     size_t n = fread(imem, 1, IMEM_WORDS * 4, f);       // image -> instruction memory only (board: DMEM not initialized)
+    bool too_big = fgetc(f) != EOF;                     // bytes left past the sim IMEM
     fclose(f);
+    if (too_big) {
+        fprintf(stderr, "%s: program larger than sim IMEM (%d bytes)\n", path, IMEM_WORDS * 4);
+        return false;
+    }
     prog_bytes = (uint32_t)n;
+    if (prog_bytes > BOARD_IMEM_BYTES) {                // board IMEM: 64 KiB = 16Ki instrs; a bigger program warns, runs on
+        fprintf(stderr, "warning: program is %u bytes, board IMEM is %d bytes; it would not fit on the board\n",
+                prog_bytes, BOARD_IMEM_BYTES);
+        abnormal = true;                                // board fails: exit status 2 (run goes on)
+    }
     pc = ENTRY;
     return true;
 }

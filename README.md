@@ -34,9 +34,9 @@
 | -j, --json[=FILE] | also write the Stat Report to FILE as JSON (timing keys need `-t`), default: `<program>.json` in the current dir; see Stat Report JSON |
 | -h, --help        | show this help and exit |
 
-**Exit status:** 0 = normal halt (ecall / ebreak / debugger quit), 1 = usage or setup error (bad option, file not found), 2 = runtime fault (error message; use `-d` to inspect the halt in the TUI) or board-fail warning (program never sent 0xaa, RX FIFO overrun with `-t`).
+**Exit status:** 0 = normal halt (ecall / ebreak / debugger quit), 1 = usage or setup error (bad option, file not found), 2 = runtime fault (error message; use `-d` to inspect the halt in the TUI) or board-fail warning (program never sent 0xaa, RX FIFO overrun with `-t`, program larger than the board IMEM).
 
-**Memory:** `prog.bin` is loaded into IMEM at 0 only, like the board's boot loader; DMEM starts unwritten (all 0 in sim, not initialized on board). A load of a byte no store has written prints `warning: load before any store` and the run goes on (exit status unchanged).
+**Memory:** `prog.bin` is loaded into IMEM at 0 only, like the board's boot loader; the board IMEM is 64 KiB (16Ki instructions), the sim IMEM 256 KiB, so a program past 64 KiB prints `warning: program is N bytes, board IMEM is 65536 bytes` and still runs (exit status 2), and one past 256 KiB is a setup error; DMEM starts unwritten (all 0 in sim, not initialized on board). A load of a byte no store has written prints `warning: load before any store` and the run goes on (exit status unchanged).
 
 **Reminder:** `--log FILE` and `--json FILE` do not work here (optional argument). Use `--log=FILE` / `-lFILE`, `--json=FILE` / `-jFILE`.
 

@@ -1,7 +1,8 @@
 #pragma once            // guard: safe to include many times
 #include <cstdint>
 
-#define IMEM_WORDS (1 << 16)        // instruction memory 64K instructions
+#define IMEM_WORDS (1 << 16)        // sim instruction memory: 64Ki instrs = 256 KiB, room past the board
+#define BOARD_IMEM_BYTES (64 << 10) // board IMEM: 64 KiB = 16Ki instrs; a bigger program warns, runs on
 #define DMEM_BYTES (128 << 20)      // data memory: 128 MB (DDR2)
 #define DATA_BASE 0x00100000        // TODO: from team memory map
 
