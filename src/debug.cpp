@@ -110,10 +110,11 @@ static void print_help(ostream &os) {
         "`awatch <addr>`           | stop just before a load or store touches addr, not cleared when hit, one at a time\n"
         "`r`                       | dump all 32 reg[], 4 per row\n"
         "`f`                       | dump all 32 freg[], bit + float value, 2 per row\n"
+        "`bt`                      | backtrace (call stack), innermost first\n"
         "`h`                       | help docs\n"
         "`q`, Ctrl-D               | quit\n"
         "Ctrl-C                    | stop a run (c / until / watch) at the next instruction\n"
-        "→ / ←                     | TUI (last instructions + registers) / back to CLI\n"
+        "→ / ←                     | TUI (last instructions + registers + call stack) / back to CLI\n"
         "↑ / ↓ (CLI)               | previous / next command\n"
         "↑ / ↓, wheel, click       | TUI: move the marker through the last 1024 instructions\n"
         "Tab, `isa`, `plain`       | TUI instruction view: isa (addi x2, x2, -96) / plain (x2 = x2 + -96)\n";
@@ -205,6 +206,10 @@ int Debugger::command(const string &cmd) {
             cerr << " (" << setw(14) << setprecision(7) << v << ")" << ((i % 2 == 1) ? "\n" : "  ");
             // fa0 : 0x3fc00000 (           1.5)  fa1 : 0x00000000 (             0)
         }
+    }
+    else if (cmd == "bt") {     // "bt" → backtrace (gdb), live: pc = the instr Enter runs next
+        cerr << flush;
+        CallStack::print(stderr, callstack.f, pc);
     }
     else if (cmd == "h") print_help(cerr);      // "h"  → help docs
     else if (cmd.rfind("Who are you? ", 0) == 0) cerr << "Who are you?\n";
@@ -391,7 +396,23 @@ void Debugger::redraw(const Decoded *next) {
     if (!status.empty()) st += " | " + status;
     status.clear();
     lines.push_back(st);
-    lines.push_back("\x1b[2m instr_num: pc          instr\x1b[0m");   // column header, lined up with the rows below
+    // call stack column right of the registers, only if the terminal is wide enough
+    const int BT_COL = LEFT + 48;       // instruction column + two register columns (24 each)
+    winsize ws;
+    bool wide = ioctl(2, TIOCGWINSZ, &ws) != 0 || ws.ws_col >= BT_COL + 2 + 28;   // 28 = "#31 0x00000000 in 0x00000000"
+    vector<string> bt;
+    if (wide) {
+        uint32_t cur;
+        bt = CallStack::rows(stack_at(cur), cur);
+        if ((int)bt.size() > WIN) {     // deepest frames don't fit: keep the innermost, say how many are cut
+            size_t cut = bt.size() - (WIN - 1);
+            bt.resize(WIN - 1);
+            bt.push_back("+" + to_string(cut) + " more");
+        }
+    }
+    string hd = " instr_num: pc          instr";
+    if (wide) { hd.resize(BT_COL, ' '); hd += "  call stack"; }
+    lines.push_back("\x1b[2m" + hd + "\x1b[0m");   // column header, lined up with the rows below
 
     const Rec *m = mark >= 0 ? &hist[mark % HIST] : nullptr;     // the marked record: its register is highlighted
     for (int i = 0; i < WIN; i++) {
@@ -421,6 +442,7 @@ void Debugger::redraw(const Decoded *next) {
             snprintf(tmp, sizeof tmp, "  %c%-2d %-4s %s", isf ? 'f' : 'x', n, isf ? fname[n] : xname[n], val);   // "x10 a0": number matches the instr column
             o += hit ? string("\x1b[33m") + tmp + "\x1b[0m" : string(tmp);
         }
+        if (i < (int)bt.size()) o += "  " + bt[i];
         lines.push_back(o);
     }
 
@@ -442,7 +464,6 @@ void Debugger::redraw(const Decoded *next) {
 
     // print only the rows that fit: writing past the last row would scroll the screen,
     // moving "(sim) _" off the top and shifting click rows (help is cut first)
-    winsize ws;
     size_t rows = ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0 ? ws.ws_row : lines.size();
     if (lines.size() > rows) lines.resize(rows);
     string o = "\x1b[?25l\x1b[H";      // hide cursor while drawing, go home
@@ -505,6 +526,7 @@ void Debugger::after(const Decoded &d, const ExecInfo &info) {
         r.mem_addr = pre_addr; r.mem_bytes = pre_bytes; r.mem_old = pre_old;
         memcpy(&r.mem_new, dmem + pre_addr, pre_bytes);
     }
+    r.bt_op = callstack.last; r.bt_popped = callstack.popped;   // callstack.update ran just before
     total++;
 }
 
@@ -548,4 +570,17 @@ uint8_t Debugger::mem_at(uint32_t addr) const {
             v = (uint8_t)(r.mem_old >> (8 * (addr - r.mem_addr)));
     }
     return v;
+}
+
+// like mem_at: start from the live stack, undo newest record first down to just after the marker
+vector<Frame> Debugger::stack_at(uint32_t &cur_pc) const {
+    vector<Frame> s = callstack.f;
+    for (int64_t i = (int64_t)total - 1; i > mark; i--) {
+        const Rec &r = hist[i % HIST];
+        if (r.bt_op == RasOp::PUSH || r.bt_op == RasOp::POP_PUSH) s.pop_back();
+        if (r.bt_op == RasOp::POP  || r.bt_op == RasOp::POP_PUSH) s.push_back(r.bt_popped);
+    }
+    // the instr after the marker = where the program stands at the marker (live: pc, next or faulting instr)
+    cur_pc = mark < (int64_t)total - 1 ? hist[(mark + 1) % HIST].pc : pc;
+    return s;
 }

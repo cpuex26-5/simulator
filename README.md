@@ -34,7 +34,7 @@
 | -j, --json[=FILE] | also write the Stat Report to FILE as JSON (timing keys need `-t`), default: `<program>.json` in the current dir; see Stat Report JSON |
 | -h, --help        | show this help and exit |
 
-**Exit status:** 0 = normal halt (ecall / ebreak / debugger quit), 1 = usage or setup error (bad option, file not found), 2 = runtime fault (error message; use `-d` to inspect the halt in the TUI) or board-fail warning (program never sent 0xaa, RX FIFO overrun with `-t`, program larger than the board IMEM).
+**Exit status:** 0 = normal halt (ecall / ebreak / debugger quit), 1 = usage or setup error (bad option, file not found), 2 = runtime fault (error message + backtrace; use `-d` to inspect the halt in the TUI) or board-fail warning (program never sent 0xaa, RX FIFO overrun with `-t`, program larger than the board IMEM).
 
 **Memory:** `prog.bin` is loaded into IMEM at 0 only, like the board's boot loader; the board IMEM is 64 KiB (16Ki instructions), the sim IMEM 256 KiB, so a program past 64 KiB prints `warning: program is N bytes, board IMEM is 65536 bytes` and still runs (exit status 2), and one past 256 KiB is a setup error; DMEM starts unwritten (all 0 in sim, not initialized on board). A load of a byte no store has written prints `warning: load before any store` and the run goes on (exit status unchanged).
 
@@ -93,6 +93,7 @@ Same map as team `fpu-memory/mmio/mmio_controller.sv`. Any other `0xffff_xxxx` a
 | `awatch <addr>`           | stop just before a **load or store** touches addr, not cleared when hit, one address at a time |
 | `r`                       | dump all 32 reg[], 4 per row |
 | `f`                       | dump all 32 freg[], bit + float value, 2 per row |
+| `bt`                      | backtrace (call stack), innermost first |
 | `h`                       | help docs |
 | `q`, Ctrl-D               | quit |
 | Ctrl-C                    | stop a run (`c` / `until` / `watch`) at the next instruction; at the prompt, clear the typed text |
@@ -129,8 +130,9 @@ enter                     | execute and print next pc & instruction     <- help 
 - Plain view: `x5 = mem[x2 + 12]`, `x5 < x6 ? 0x000001b8`, `x1 = pc + 4, goto 0x00000190`, `x5 = 100` (li), `nop`; `<u` = unsigned, `>>` logical / `>>>` arithmetic, `(i8)`/`(u8)` = byte load sign/zero-extended.
 - ↑ / ↓ only view the past, the sim never goes back. Enter, `c`, `until`, ... run as usual, then the marker lands on the newest instruction.
 - Commands typed on the TUI run on the CLI, so their output (`h`, `r`, 7seg, errors) is there.
+- Call stack column = backtrace at the marked instruction, follows ↑ / ↓. `#0 <pc> in <func>`: #0 = current instruction, #1.. = each caller's `jal`, `func` = function start address.
 - History = 1024 instructions (`HIST` in `debug.hpp`). Not a terminal (e.g. `printf 'c\n' | ./sim -d prog.bin`): plain CLI only.
-- Full TUI = ~51 lines x 120 columns. Shorter terminal: help lines are cut from the bottom; narrower: lines are cut at the right edge. Stuck terminal after a crash: `reset`.
+- Full TUI = ~51 lines x 136 columns. Shorter terminal: help lines are cut from the bottom; narrower: lines are cut at the right edge. Stuck terminal after a crash: `reset`.
 
 ### Register names
 Followed the RISC-V register naming:

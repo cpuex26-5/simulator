@@ -21,6 +21,7 @@
 #include "debug.hpp"
 #include "mmio.hpp"
 #include "stat.hpp"
+#include "callstack.hpp"
 using namespace std;
 
 uint32_t imem[IMEM_WORDS];          // program instruction memory
@@ -31,13 +32,14 @@ bool halted;
 bool abnormal;                      // set by fault() or a board-fail warning (no 0xaa, RX overrun): sim exits with status 2
 uint64_t instr_count;               // executed instructions (Stat Report)
 
-// abnormal exit: print the error to stderr, then halt with abnormal = true
+// abnormal exit: print the error + backtrace to stderr, then halt with abnormal = true
 void fault(const char *fmt, ...) {
     fflush(stdout);                 // program UART output sent before the fault prints first
     va_list ap;
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
     va_end(ap);
+    CallStack::print(stderr, callstack.f, pc);     // pc = the faulting instr (pc stays at a fault)
     halted = true;
     abnormal = true;
 }
@@ -190,6 +192,7 @@ int main(int argc, char **argv)
         // execute
         if (opt.debug) dbg.before(d);           // rollback history: values before this instr changes them
         ExecInfo info = execute(d);
+        callstack.update(d, info);              // backtrace: jal/jalr call or return (debug view only)
         if (opt.debug) dbg.after(d, info);
 
         // stats count: cycle, cache hit rate

@@ -1,11 +1,12 @@
 #pragma once
 #include "sim.hpp"
 #include "log.hpp"
+#include "callstack.hpp"
 #include <string>
 #include <vector>
 
 // ---- rollback history (debug mode) ----
-// one executed instruction = one record (32 bytes); the sim itself never goes back
+// one executed instruction = one record (40 bytes); the sim itself never goes back
 struct Rec {
     uint32_t pc, instr;
     uint32_t reg_old, reg_new;      // valid if reg_kind != 0
@@ -14,7 +15,8 @@ struct Rec {
     uint8_t  rd;
     uint8_t  reg_kind;              // 0 = no write, 'x' or 'f'
     uint8_t  mem_bytes;             // 0 = no store, 1 / 2 / 4
-    uint8_t  pad;
+    RasOp    bt_op;                 // call stack change: NONE / PUSH / POP / POP_PUSH (CallStack::last)
+    Frame    bt_popped;             // valid if bt_op is POP / POP_PUSH
 };
 constexpr uint64_t HIST = 1024;     // ring size, power of two (manual rollback only)
 constexpr int      WIN  = 32;       // executed rows on the TUI (row 33 = gray next instr)
@@ -45,6 +47,7 @@ struct Debugger{
     bool back();                        // false = oldest kept record reached
     bool fwd();                         // false = at newest
     uint8_t mem_at(uint32_t addr) const;   // memory byte as it was at the marker
+    std::vector<Frame> stack_at(uint32_t &cur_pc) const;   // call stack as it was at the marker + its current pc
 
 private:
     enum { STAY, RUN, QUIT };
