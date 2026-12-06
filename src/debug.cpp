@@ -46,6 +46,9 @@ static void raw(bool on) {
         termios t = saved_tio;
         t.c_lflag &= ~(ICANON | ECHO);      // keys arrive at once, we echo ourselves; ISIG kept (Ctrl-C)
         t.c_cc[VMIN] = 1; t.c_cc[VTIME] = 0;
+#ifdef VDSUSP
+        t.c_cc[VDSUSP] = _POSIX_VDISABLE;   // macOS: Ctrl-Y would suspend the sim; here it pastes
+#endif
         tcsetattr(0, TCSANOW, &t);
     } else tcsetattr(0, TCSANOW, &saved_tio);
     raw_on = on;
@@ -69,25 +72,61 @@ static void install_handlers() {
     done = true;
 }
 
-// after ESC: Up/Down/Right/Left -> 'A'/'B'/'C'/'D' (wheel up/down too), left click -> 'K' with *row, else 0
+// after ESC: Up/Down/Right/Left -> 'A'/'B'/'C'/'D', Shift-↑ / Shift-↓ and wheel up/down -> 'P'/'N' (TUI marker),
+// left click -> 'K' with *row, Shift-→ / Shift-← -> 'T'/'L' (page switch), Home/End -> 'H'/'F', Delete -> 'X',
+// Alt-b / Alt-f / Alt-d -> 'b'/'f'/'d' (Alt-← / → -> 'b'/'f' too), Alt-Backspace -> 'w', else 0
 static int read_esc(int *row) {
     unsigned char c;
     pollfd p = {0, POLLIN, 0};
     if (poll(&p, 1, 50) <= 0 || read(0, &c, 1) != 1) return 0;     // lone Esc: wait ~50 ms
+    if (c == 'b' || c == 'f' || c == 'd') return c;     // Alt-<key> = ESC <key>
+    if (c == 127 || c == 8) return 'w';                 // Alt-Backspace = ESC DEL
+    if (c == 'O') {                     // ESC O H / ESC O F: Home / End in some terminals
+        if (read(0, &c, 1) != 1) return 0;
+        return c == 'H' || c == 'F' ? c : 0;
+    }
     if (c != '[') return 0;
     if (read(0, &c, 1) != 1) return 0;
-    if (c >= 'A' && c <= 'D') return c;
+    if ((c >= 'A' && c <= 'D') || c == 'H' || c == 'F') return c;
+    if (c >= '0' && c <= '9') {         // ESC [ <n> ~ : 1/7 Home, 4/8 End, 3 Delete
+        string s(1, (char)c);
+        while (read(0, &c, 1) == 1 && (c < 0x40 || c > 0x7e)) s += (char)c;
+        if (s == "1;2" && c == 'C') return 'T';     // Shift-→: to the TUI
+        if (s == "1;2" && c == 'D') return 'L';     // Shift-←: to the CLI
+        if (s == "1;2" && c == 'A') return 'P';     // Shift-↑: TUI marker up
+        if (s == "1;2" && c == 'B') return 'N';     // Shift-↓: TUI marker down
+        if ((s == "1;3" || s == "1;9") && (c == 'C' || c == 'D'))
+            return c == 'C' ? 'f' : 'b';            // Alt-→ / ← (xterm 1;3, iTerm2 1;9): word right / left; Ctrl-← / → left to macOS (Spaces)
+        if (c != '~') return 0;         // other modified keys (e.g. Ctrl-↑): ignored
+        if (s == "1" || s == "7") return 'H';
+        if (s == "4" || s == "8") return 'F';
+        if (s == "3") return 'X';
+        return 0;
+    }
     if (c == '<') {                     // SGR mouse: ESC [ < btn ; col ; row M (press) / m (release)
         string s;
         while (read(0, &c, 1) == 1 && c != 'M' && c != 'm') s += (char)c;
         int btn, col;
         if (c != 'M' || sscanf(s.c_str(), "%d;%d;%d", &btn, &col, row) != 3) return 0;
         if (btn == 0)  return 'K';      // left click
-        if (btn == 64) return 'A';      // wheel up   = Up
-        if (btn == 65) return 'B';      // wheel down = Down
+        if (btn == 64) return 'P';      // wheel up   = Shift-↑
+        if (btn == 65) return 'N';      // wheel down = Shift-↓
         return 0;
     }
     while ((c < 0x40 || c > 0x7e) && read(0, &c, 1) == 1) {}      // other sequence: skip to its last byte
+    return 0;
+}
+
+// after a UTF-8 lead byte: read the rest; ∫ (Option-b) / ƒ (Option-f) / ∂ (Option-d) -> 'b'/'f'/'d', else 0
+static int option_key(unsigned char lead) {
+    int n = lead >= 0xf0 ? 3 : lead >= 0xe0 ? 2 : 1;
+    string u(1, (char)lead);
+    unsigned char c;
+    pollfd p = {0, POLLIN, 0};
+    while (n-- > 0 && poll(&p, 1, 50) > 0 && read(0, &c, 1) == 1) u += (char)c;
+    if (u == "\u222b") return 'b';     // ∫
+    if (u == "\u0192") return 'f';     // ƒ
+    if (u == "\u2202") return 'd';     // ∂
     return 0;
 }
 
@@ -111,20 +150,31 @@ static void print_help(ostream &os) {
         "`r`                       | dump all 32 reg[], 4 per row\n"
         "`f`                       | dump all 32 freg[], bit + float value, 2 per row\n"
         "`bt`                      | backtrace (call stack), innermost first\n"
-        "`h`                       | help docs\n"
-        "`q`, Ctrl-D               | quit\n"
-        "Ctrl-C                    | stop a run (c / until / watch) at the next instruction\n"
-        "→ / ←                     | TUI (last instructions + registers + call stack) / back to CLI\n"
-        "↑ / ↓ (CLI)               | previous / next command\n"
-        "↑ / ↓, wheel, click       | TUI: move the marker through the last 1024 instructions\n"
+        "`h`, `help`               | help docs\n"
+        "`q`, `quit`               | quit\n"
+        "Ctrl-C                    | stop a run (c / until / watch) at the next instruction; at the prompt, clear the typed text\n"
+        "Shift-→ / ←, `tui`, `cli` | TUI (last instructions + registers + call stack) / back to CLI\n"
+        "↑ / ↓, Ctrl-P / N         | previous / next command\n"
+        "Ctrl-A / E, Home / End    | cursor to line start / end\n"
+        "← / →, Ctrl-B / F         | cursor one char left / right\n"
+        "Alt-b / f, Alt-← / →      | cursor one word left / right\n"
+        "Backspace, Ctrl-H         | delete char left\n"
+        "Delete, Ctrl-D            | delete char under cursor (Ctrl-D never quits)\n"
+        "Ctrl-W U K, Alt-d         | cut word left / to line start / to line end / word right (Alt-Backspace: word left)\n"
+        "Ctrl-Y T L                | paste the last cut / swap two chars / clear the CLI screen (TUI: redraw)\n"
+        "Shift-↑ / ↓, wheel, click | TUI: move the marker through the last 1024 instructions\n"
         "Tab, `isa`, `plain`       | TUI instruction view: isa (addi x2, x2, -96) / plain (x2 = x2 + -96)\n";
 }
 
 // one command typed at "(sim) ", same on both pages
-// STAY = stay at the prompt, RUN = execute (step or run to a break), QUIT
+// STAY = stay at the prompt, RUN = execute (step or run to a break), QUIT, UNKNOWN = not a command (stay)
 int Debugger::command(const string &cmd) {
     if (cmd == "q" || cmd == "quit") return QUIT;
     if (cmd.empty()) return RUN;                        // enter        → execute one instruction
+    if (cmd == "tui" || cmd == "cli") {                 // reached only without a terminal (key_loop switches pages itself)
+        cerr << "no TUI: stdin / stderr is not a terminal\n";
+        return STAY;
+    }
     if (cmd == "isa" || cmd == "plain") {               // TUI instruction view (also Tab on the TUI)
         view = cmd == "plain" ? InstrFmt::plain : InstrFmt::clean;
         cerr << "TUI view: " << cmd << "\n";
@@ -211,9 +261,9 @@ int Debugger::command(const string &cmd) {
         cerr << flush;
         CallStack::print(stderr, callstack.f, pc);
     }
-    else if (cmd == "h") print_help(cerr);      // "h"  → help docs
+    else if (cmd == "h" || cmd == "help") print_help(cerr);    // "h"  → help docs
     else if (cmd.rfind("Who are you? ", 0) == 0) cerr << "Who are you?\n";
-    else cerr << "unknown command\n";
+    else { cerr << "unknown command\n"; return UNKNOWN; }
     return STAY;
 }
 
@@ -257,7 +307,7 @@ bool Debugger::prompt(const Decoded &d) {
     return key_loop(&d);
 }
 
-void Debugger::finish() {               // program halted: keep the screens until q / Ctrl-D
+void Debugger::finish() {               // program halted: keep the screens until q / quit
     if (quit || !isatty(0) || !isatty(2)) return;
     key_loop(nullptr);
 }
@@ -267,7 +317,7 @@ bool Debugger::line_loop(const Decoded &d) {
     cerr << pc << ":\t"; print_instr(cerr, d, pc);   // pc:     <curr_instr>
     while (true) {
         cerr << "(sim) ";                               // prompt on stderr: keeps the trace on stdout clean
-        if (!getline(cin, cmd)) { quit = true; return false; }   // Ctrl-D → quit
+        if (!getline(cin, cmd)) { quit = true; return false; }   // end of input → quit
         int r = command(cmd);
         if (r == RUN) return true;
         if (r == QUIT) { quit = true; return false; }
@@ -281,7 +331,85 @@ void Debugger::show_tui(bool on) {
     cerr << flush;
 }
 
-void Debugger::cli_prompt() { cerr << "\r\x1b[K(sim) " << buf << flush; }
+void Debugger::page(bool tui, const Decoded *next) {  // switch to the TUI / back to the CLI
+    if (tui == on_tui) { if (tui) redraw(next); else cli_prompt(); return; }
+    on_tui = tui;
+    show_tui(tui);
+    if (tui) redraw(next); else cli_prompt();
+}
+
+void Debugger::cli_prompt() {       // reprint the line, then put the cursor back at cur
+    cerr << "\r\x1b[K(sim) " << buf;
+    if (cur < buf.size()) cerr << "\x1b[" << buf.size() - cur << "D";
+    cerr << flush;
+}
+
+// emacs-style line editing on buf (readline / linenoise default keys); true = key was an edit
+constexpr int ESC_KEY = 256;      // edit_key(ESC_KEY + read_esc()) = escape-sequence keys, apart from typed chars
+static bool is_word(char c) { return isalnum((unsigned char)c) || c == '_'; }
+bool Debugger::edit_key(int k) {
+    size_t n = buf.size(), i;
+    switch (k) {
+    case 1:  case ESC_KEY + 'H': cur = 0; return true;          // Ctrl-A, Home: line start
+    case 5:  case ESC_KEY + 'F': cur = n; return true;          // Ctrl-E, End: line end
+    case 2:  if (cur > 0) cur--; return true;                   // Ctrl-B: one char left
+    case 6:  if (cur < n) cur++; return true;                   // Ctrl-F: one char right
+    case ESC_KEY + 'b':                                         // Alt-b: word left
+        while (cur > 0 && !is_word(buf[cur - 1])) cur--;
+        while (cur > 0 && is_word(buf[cur - 1])) cur--;
+        return true;
+    case ESC_KEY + 'f':                                         // Alt-f: word right
+        while (cur < n && !is_word(buf[cur])) cur++;
+        while (cur < n && is_word(buf[cur])) cur++;
+        return true;
+    case 127: case 8:                                           // Backspace, Ctrl-H: delete left
+        if (cur > 0) buf.erase(--cur, 1);
+        return true;
+    case 4:  case ESC_KEY + 'X': if (cur < n) buf.erase(cur, 1); return true;   // Ctrl-D, Delete: delete under cursor (never quits)
+    case 11: yank = buf.substr(cur); buf.erase(cur); return true;   // Ctrl-K: cut to line end
+    case 21: yank = buf.substr(0, cur); buf.erase(0, cur); cur = 0; return true;   // Ctrl-U: cut to line start
+    case 23:                                                    // Ctrl-W: cut the word left (up to a space)
+        i = cur;
+        while (i > 0 && buf[i - 1] == ' ') i--;
+        while (i > 0 && buf[i - 1] != ' ') i--;
+        yank = buf.substr(i, cur - i); buf.erase(i, cur - i); cur = i;
+        return true;
+    case ESC_KEY + 'w':                                         // Alt-Backspace: cut the word left (letters / digits / _)
+        i = cur;
+        while (i > 0 && !is_word(buf[i - 1])) i--;
+        while (i > 0 && is_word(buf[i - 1])) i--;
+        yank = buf.substr(i, cur - i); buf.erase(i, cur - i); cur = i;
+        return true;
+    case ESC_KEY + 'd':                                         // Alt-d: cut the word right
+        i = cur;
+        while (i < n && !is_word(buf[i])) i++;
+        while (i < n && is_word(buf[i])) i++;
+        yank = buf.substr(cur, i - cur); buf.erase(cur, i - cur);
+        return true;
+    case 25: buf.insert(cur, yank); cur += yank.size(); return true;   // Ctrl-Y: paste the last cut
+    case 20:                                                    // Ctrl-T: swap the two chars before the cursor
+        if (n >= 2 && cur > 0) {
+            if (cur == n) cur--;
+            std::swap(buf[cur - 1], buf[cur]);
+            cur++;
+        }
+        return true;
+    }
+    return false;
+}
+
+// ↑ / ↓, Ctrl-P / Ctrl-N (both pages): previous / next command, then the line being typed
+void Debugger::history(bool prev) {
+    if (prev) {
+        if (cmd_pos == 0) return;
+        if (cmd_pos == cmds.size()) draft = buf;
+        buf = cmds[--cmd_pos];
+    } else {
+        if (cmd_pos >= cmds.size()) return;
+        buf = ++cmd_pos == cmds.size() ? draft : cmds[cmd_pos];
+    }
+    cur = buf.size();
+}
 
 // we are always on the CLI (normal screen) when key_loop starts or returns
 bool Debugger::key_loop(const Decoded *next) {
@@ -298,13 +426,13 @@ bool Debugger::key_loop(const Decoded *next) {
         if (n < 0 && errno == EINTR) {
             if (interrupted) {                          // Ctrl-C at the prompt: clear the typed text
                 interrupted = 0;
-                buf.clear();
+                buf.clear(); cur = 0;
                 if (on_tui) redraw(next); else { cerr << "^C\n"; cli_prompt(); }
             }
             if (resized) { resized = 0; if (on_tui) redraw(next); }   // terminal resized: redraw at the new size
             continue;
         }
-        if (n <= 0 || (c == 4 && buf.empty())) {        // stdin closed, or Ctrl-D on an empty line → quit
+        if (n <= 0) {                                   // stdin closed → quit (Ctrl-D does not quit: `q` / `quit`)
             if (on_tui) show_tui(false);
             cerr << "\n";
             quit = true;
@@ -312,18 +440,17 @@ bool Debugger::key_loop(const Decoded *next) {
         }
         if (c == 27) {
             int row = 0, k = read_esc(&row);
-            if (k == 'C' && !on_tui) { on_tui = true;  show_tui(true); redraw(next); }
-            else if (k == 'D' && on_tui) { on_tui = false; show_tui(false); cli_prompt(); }
-            else if (k == 'A' && on_tui) { if (!back()) status = "start of history"; redraw(next); }
-            else if (k == 'B' && on_tui) { fwd(); redraw(next); }
-            else if (k == 'A' && cmd_pos > 0) {         // CLI ↑: previous command
-                if (cmd_pos == cmds.size()) draft = buf;
-                buf = cmds[--cmd_pos];
-                cli_prompt();
+            if (k == 'T' || k == 'L') { page(k == 'T', next); continue; }   // Shift-→ / Shift-←: TUI / CLI
+            if (k == 'C' || k == 'D') {                 // → / ←: cursor, both pages
+                edit_key(k == 'C' ? 6 : 2);
+                if (on_tui) redraw(next); else cli_prompt();
+                continue;
             }
-            else if (k == 'B' && cmd_pos < cmds.size()) {   // CLI ↓: next command, then the line being typed
-                buf = ++cmd_pos == cmds.size() ? draft : cmds[cmd_pos];
-                cli_prompt();
+            else if (k == 'P' && on_tui) { if (!back()) status = "start of history"; redraw(next); }    // Shift-↑, wheel: marker up
+            else if (k == 'N' && on_tui) { fwd(); redraw(next); }                                       // Shift-↓, wheel: marker down
+            else if (k == 'A' || k == 'B') {            // ↑ / ↓: command history, both pages
+                history(k == 'A');
+                if (on_tui) redraw(next); else cli_prompt();
             }
             else if (k == 'K' && on_tui) {            // click on an executed row: jump the marker there
                 int64_t idx = top + (row - 4);          // window starts at screen row 4
@@ -333,12 +460,21 @@ bool Debugger::key_loop(const Decoded *next) {
                     redraw(next);
                 }
             }
+            else if (k && edit_key(ESC_KEY + k)) { if (on_tui) redraw(next); else cli_prompt(); }   // Home / End / Delete / Alt-b f d / Alt-Backspace
             continue;
         }
-        if (c == 127 || c == 8) {                       // Backspace
-            if (buf.empty()) continue;
-            buf.pop_back();
-            if (on_tui) redraw(next); else cerr << "\b \b" << flush;
+        if (c == 16 || c == 14) {                       // Ctrl-P / Ctrl-N: command history, both pages
+            history(c == 16);
+            if (on_tui) redraw(next); else cli_prompt();
+            continue;
+        }
+        if (c == 12) {                                  // Ctrl-L: clear the CLI screen / redraw the TUI
+            if (!on_tui) cerr << "\x1b[H\x1b[2J";
+            if (on_tui) redraw(next); else cli_prompt();
+            continue;
+        }
+        if (edit_key(c)) {                              // Ctrl-A E B F H D K U W Y T, Backspace
+            if (on_tui) redraw(next); else cli_prompt();
             continue;
         }
         if (c == '\t' && on_tui) {                      // Tab: TUI view isa <-> plain
@@ -346,19 +482,31 @@ bool Debugger::key_loop(const Decoded *next) {
             redraw(next);
             continue;
         }
-        if (c >= 32 && c < 127) {
-            buf += (char)c;
-            if (on_tui) redraw(next); else cerr << (char)c << flush;
+        if (c >= 0xc0) {                                // UTF-8 char: Mac Option-b / f / d without Meta = ∫ / ƒ / ∂ (US / ABC layout)
+            int k = option_key(c);
+            if (k && edit_key(ESC_KEY + k)) { if (on_tui) redraw(next); else cli_prompt(); }
+            continue;                                   // any other non-ASCII char: dropped
+        }
+        if (c >= 32 && c < 127) {                       // typed char goes in at the cursor
+            buf.insert(cur++, 1, (char)c);
+            if (on_tui) redraw(next);
+            else if (cur == buf.size()) cerr << (char)c << flush;   // at the end: just echo it
+            else cli_prompt();
             continue;
         }
         if (c != '\n' && c != '\r') continue;
 
         // Enter: the command runs on the CLI, so its output and the run's messages land there
         string cmd = buf;
-        buf.clear();
+        buf.clear(); cur = 0;
         if (!cmd.empty() && (cmds.empty() || cmds.back() != cmd)) cmds.push_back(cmd);   // history: skip empty + repeats
         cmd_pos = cmds.size();
         draft.clear();
+        if (cmd == "tui" || cmd == "cli") {             // typed page switch: no run, nothing printed
+            if (!on_tui) cerr << "\r\x1b[K";              // CLI: drop the "(sim) tui" line; the new prompt takes it
+            page(cmd == "tui", next);
+            continue;
+        }
         if (on_tui && (cmd == "isa" || cmd == "plain")) {   // view switch: stay on the TUI
             view = cmd == "plain" ? InstrFmt::plain : InstrFmt::clean;
             redraw(next);
@@ -372,7 +520,8 @@ bool Debugger::key_loop(const Decoded *next) {
         if (r == RUN && next) return true;              // on_tui stays set: the next prompt reopens it
         raw(true);
         if (r == RUN) status = "program halted, q to quit";
-        else if (on_tui && !cmd.empty()) status = "'" + cmd + "' output is on the CLI (←)";
+        else if (r == UNKNOWN) status = "unknown command";
+        else if (on_tui && !cmd.empty()) status = "'" + cmd + "' output is on the CLI (Shift-←)";
         if (on_tui) { show_tui(true); redraw(next); } else cli_prompt();
     }
 }
@@ -465,12 +614,18 @@ void Debugger::redraw(const Decoded *next) {
     // print only the rows that fit: writing past the last row would scroll the screen,
     // moving "(sim) _" off the top and shifting click rows (help is cut first)
     size_t rows = ioctl(2, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 0 ? ws.ws_row : lines.size();
-    if (lines.size() > rows) lines.resize(rows);
+    if (lines.size() > rows && rows > 1) {      // last row tells the help goes on
+        size_t more = lines.size() - rows + 1;
+        lines.resize(rows - 1);
+        lines.push_back("\x1b[2m-- " + to_string(more) + " more line" + (more > 1 ? "s" : "") +
+                        ": `h` prints all help on the CLI (Shift-←), or zoom out (Cmd -) --\x1b[0m");      // dim like the help lines
+    }
+    else if (lines.size() > rows) lines.resize(rows);
     string o = "\x1b[?25l\x1b[H";      // hide cursor while drawing, go home
     for (size_t i = 0; i < lines.size(); i++)
         o += lines[i] + (i + 1 < lines.size() ? "\x1b[K\r\n" : "\x1b[K");
     o += "\x1b[J";
-    snprintf(tmp, sizeof tmp, "\x1b[1;%zuH\x1b[?25h", 7 + buf.size());   // typing cursor back to "(sim) _"
+    snprintf(tmp, sizeof tmp, "\x1b[1;%zuH\x1b[?25h", 7 + cur);   // typing cursor back to "(sim) _"
     o += tmp;
     cerr << o << flush;
 }
