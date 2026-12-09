@@ -7,8 +7,9 @@
 //   input file  (e.g. contest.sld) -> RX  -> program lw UART_RX_DATA
 //     converted like server.py -d: .sld / .txt -> 4-byte little-endian words, else raw bytes
 //   output file (e.g. out.ppm)     <- TX  <- program sw UART_TX_DATA
-// With -i the server.py handshake is on: TX bytes up to and including the first 0xaa are dropped,
-//   and RX stays empty (a read halts) until the program has sent that 0xaa. Without -i: no handshake.
+// The 0xaa that starts server.py comes from the boot loader (fpu-memory docs/uart_protcol.md):
+//   input is readable from the first instruction, and a 0xaa the program sends is ordinary output.
+//   Its wire time is in the timing model (Timing::loader_aa).
 
 // UART_STATUS bits
 #define UART_RX_VALID   (1u << 0)   // an unread byte is waiting in RX
@@ -25,7 +26,6 @@ uint32_t uart_rx();                 // UART_RX_DATA read : next input byte
 void     uart_tx(uint32_t byte);    // UART_TX_DATA write: byte to output
 uint32_t uart_status();             // UART_STATUS  read : RX_VALID | TX_READY
 
-bool     uart_aa_sent();            // the program has sent its 0xaa (handshake done)
 size_t   uart_rx_size();            // total bytes of converted input (timing: RX FIFO overrun check)
 
 // 7seg

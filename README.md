@@ -34,7 +34,7 @@
 | -j, --json[=FILE] | also write the Stat Report to FILE as JSON (timing keys need `-t`), default: `<program>.json` in the current dir; see Stat Report JSON |
 | -h, --help        | show this help and exit |
 
-**Exit status:** 0 = normal halt (ecall / ebreak / debugger quit), 1 = usage or setup error (bad option, file not found), 2 = runtime fault (error message + backtrace; use `-d` to inspect the halt in the TUI) or board-fail warning (program never sent 0xaa, RX FIFO overrun with `-t`, program larger than the board IMEM).
+**Exit status:** 0 = normal halt (ecall / ebreak / debugger quit), 1 = usage or setup error (bad option, file not found), 2 = runtime fault (error message + backtrace; use `-d` to inspect the halt in the TUI) or board-fail warning (RX FIFO overrun with `-t`, program larger than the board IMEM).
 
 **Memory:** `prog.bin` is loaded into IMEM at 0 only, like the board's boot loader; the board IMEM is 64 KiB (16Ki instructions), the sim IMEM 256 KiB, so a program past 64 KiB prints `warning: program is N bytes, board IMEM is 65536 bytes` and still runs (exit status 2), and one past 256 KiB is a setup error; DMEM starts unwritten (all 0 in sim, not initialized on board). A load of a byte no store has written prints `warning: load before any store` and the run goes on (exit status unchanged).
 
@@ -57,7 +57,7 @@ Usage:
 | log               | -     | optional specified path or trace.log  |
 | stat report       | -     | cerr |
 
-With `-i` the server.py handshake is on: TX bytes up to and including the first `0xaa` are dropped (server.py consumes them), and RX stays empty until the program has sent that `0xaa`; reading RX before it halts with a message, and ending without it warns. Without `-i` there is no handshake (programs without input keep printing as before).
+The `0xaa` that tells server.py to send the input comes from the boot loader, as on the board (fpu-memory `docs/uart_protcol.md`), so the program reads input from its first instruction and sends no `0xaa`. A `0xaa` the program does send is ordinary output and lands in the `-o` file, as server.py would save it. With `-i -t` the loader's `0xaa` is on the TX wire for the first `uart_byte_cycles`, and input byte n arrives at that + `server_delay` + n x `uart_byte_cycles`.
 UART input is never stdin: stdin carries debugger commands (`-d`). Without `-i`, RX_VALID stays 0, and a program that keeps polling for input halts with a message. Reading UART_RX_DATA with no input left halts with the same message (the board would wait forever).
 UART files are opened in binary mode, so a PPM written via TX is byte-exact. stdout carries only the program's UART output:
 ```
@@ -185,7 +185,7 @@ b[MEM] = max(e[EX], pb[WB], ready[rs2])
 | IF | `lat_IF` |
 | ID | `lat_ID` |
 | EX | int: `lat_alu` / fpu `lat_fadd`, `lat_fmul`, etc. |
-| MEM | load/store `lat_mem` (+ `miss_penalty` on cache miss); MMIO `lat_mmio`, no cache; store to UART_TX_DATA goes into the TX FIFO (`uart_fifo` bytes, one byte per `uart_byte_cycles` on the wire) and stalls only when the FIFO is full; load from UART_RX_DATA waits until the byte has arrived (0xaa done + `server_delay` + n x `uart_byte_cycles`); else `1` |
+| MEM | load/store `lat_mem` (+ `miss_penalty` on cache miss); MMIO `lat_mmio`, no cache; store to UART_TX_DATA goes into the TX FIFO (`uart_tx_fifo` bytes, one byte per `uart_byte_cycles` on the wire, behind the boot loader's 0xaa with `-i`) and stalls only when the FIFO is full; load from UART_RX_DATA waits until the byte has arrived (loader's 0xaa done + `server_delay` + n x `uart_byte_cycles`); else `1` |
 | WB | `lat_WB` |
 
 ### Written reg is ready when:
@@ -213,7 +213,7 @@ IF predicts the next pc; EX checks it.
 
 Stat Report prints hit rate per kind (`bp branch`, `bp jal`, `bp return`, `bp jalr`) with `-t`.
 
-With `-t`, Stat Report also prints `UART drained` (cycle the last TX byte is on the wire = end of a board run) and, if the program sent 0xaa, `program send` (server.py `-p`: (4-byte length + program file) x `uart_byte_cycles`) and `server.py time` (program send start .. last byte received = `program send` + `UART drained`, clk and seconds at `clk_mhz`; boot loader time not counted); a warning appears if the program reads RX so late that the board's RX FIFO would have overflowed.
+With `-t`, Stat Report also prints `UART drained` (cycle the last TX byte is on the wire = end of a board run) and, with `-i`, `program send` (server.py `-p`: (4-byte length + program file) x `uart_byte_cycles`) and `server.py time` (program send start .. last byte received = `program send` + `UART drained`, clk and seconds at `clk_mhz`; boot loader time not counted); a warning appears if the program reads RX so late that the board's RX FIFO would have overflowed.
 
 With `-t`, Stat Report also lists how many times each instruction ran, most executed first (`instr_cnt[]` in `Timing`; `stat_sort 0` in `config/opt.cfg` or `-t=nosort` keeps enum order, to diff two runs):
 ```
@@ -224,7 +224,7 @@ lw                       975   25.54 %
 
 #### Stat Report JSON
 `-j` / `--json` writes the same numbers as JSON to `<program>.json` in the current dir (`-jFILE` / `--json=FILE` for another name), for compiler tests / CI; the text report on stderr stays.
-Keys appear only when measured: without `-t` only `instr_count` and `config`; `uart_drained` only if the program sent UART TX; `server_py_time` only after 0xaa.
+Keys appear only when measured: without `-t` only `instr_count` and `config`; `uart_drained` only if the program sent UART TX; `program_send` and `server_py_time` only with `-i`.
 ```json
 {
   "instr_count": 1265,
@@ -287,7 +287,8 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `lat_fsgnj`    | 1 |
 | `lat_mmio`     | 1 |
 | `uart_byte_cycles` | 6940 (80 MHz / 115200 baud, 10 bits x 694 clk; RX and TX) |
-| `uart_fifo`    | 256 (RX and TX FIFO depth, mmio_controller.sv) |
+| `uart_rx_fifo` | 2048 (RX FIFO depth in bytes, fpu-memory docs/uart_protcol.md) |
+| `uart_tx_fifo` | 256 (TX FIFO depth in bytes, fpu-memory docs/uart_protcol.md) |
 | `server_delay` | 0 (clk from 0xaa leaving the wire to the first data byte starting; measure on board) |
 | `clk_mhz`      | 80 (core board run 2026-11-23; only for the seconds in the Stat Report) |
 | `miss_penalty` | 20 |

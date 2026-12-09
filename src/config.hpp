@@ -14,7 +14,8 @@ struct TimingConfig{
     uint64_t lat_fsgnj = 1;  // fsgnj/fsgnjn/fsgnjx (placeholder, not in FPU team table yet)
     uint64_t lat_mmio = 1;   // MMIO access (UART/7seg), bypasses cache
     uint64_t uart_byte_cycles = 6940;  // clk per UART byte, RX and TX: 80 MHz / 115200 baud, 10 bits x 694 clk (Core fpga_top.sv UART_CLK_PER_HALF_BIT formula at 80 MHz = 347)
-    uint64_t uart_fifo = 256;          // RX and TX FIFO depth in bytes (mmio_controller.sv); TX store stalls only when TX FIFO is full
+    uint64_t uart_rx_fifo = 2048;      // RX FIFO depth in bytes (fpu-memory docs/uart_protcol.md); input the program has not read yet beyond it is lost
+    uint64_t uart_tx_fifo = 256;       // TX FIFO depth in bytes (fpu-memory docs/uart_protcol.md); TX store stalls only when it is full
     uint64_t server_delay = 0;         // clk from 0xaa leaving the wire to the first data byte starting; unknown, measure on board
     uint64_t clk_mhz = 80;             // FPGA clock (core board run 2026-11-23), only for the seconds in the Stat Report
     uint64_t miss_penalty = 20;

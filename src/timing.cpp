@@ -3,6 +3,11 @@
 #include <cstdio>
 #include "mmio.hpp"
 
+void Timing::loader_aa() {
+    tx_done = aa_done = cfg.uart_byte_cycles;
+    aa_seen = true;
+}
+
 void Timing::account(const Decoded& d, const ExecInfo& info) {
 
     // 0. stats: per-instr count
@@ -173,18 +178,17 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
         if (info.mem_addr == UART_TX_DATA && Op::SB <= d.op && d.op <= Op::SW) {   // TX store: into the TX FIFO, stalls only when full
             uint64_t t = b[MEM];
             while (!tx_start.empty() && tx_start.front() <= t) tx_start.pop_front();   // those bytes already left the FIFO
-            if (tx_start.size() >= cfg.uart_fifo) { t = tx_start.front(); tx_start.pop_front(); }   // full: wait until one leaves
+            if (tx_start.size() >= cfg.uart_tx_fifo) { t = tx_start.front(); tx_start.pop_front(); }   // full: wait until one leaves
             e[MEM] = t + cfg.lat_mmio;
             uint64_t start = std::max(e[MEM], tx_done);
             tx_start.push_back(start);
             tx_done = start + cfg.uart_byte_cycles;
-            if (!aa_seen && uart_aa_sent()) { aa_seen = true; aa_done = tx_done; }   // functional ran first: this store was the 0xaa
         }
         else if (info.mem_addr == UART_RX_DATA && Op::LB <= d.op && d.op <= Op::LHU && uart_rx_size()) {   // (no input: plain MMIO below)   // RX load: blocks until the byte has arrived
             uint64_t arrive = aa_done + cfg.server_delay + (rx_k + 1) * cfg.uart_byte_cycles;   // server sends back to back
             e[MEM] = std::max(b[MEM], arrive) + cfg.lat_mmio;
-            if (!overrun_warned && rx_k + cfg.uart_fifo < uart_rx_size()
-                && aa_done + cfg.server_delay + (rx_k + 1 + cfg.uart_fifo) * cfg.uart_byte_cycles <= b[MEM]) {
+            if (!overrun_warned && rx_k + cfg.uart_rx_fifo < uart_rx_size()
+                && aa_done + cfg.server_delay + (rx_k + 1 + cfg.uart_rx_fifo) * cfg.uart_byte_cycles <= b[MEM]) {
                 fprintf(stderr, "uart: RX FIFO overrun at input byte %llu (cycle %llu): board would lose input\n",
                         (unsigned long long)rx_k, (unsigned long long)b[MEM]);
                 overrun_warned = true;

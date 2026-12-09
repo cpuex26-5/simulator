@@ -15,8 +15,8 @@ struct Timing{
     // UART (TX FIFO + wire, RX arrival from server.py)
     std::deque<uint64_t> tx_start;              // wire start time of queued TX bytes not yet on the wire
     uint64_t tx_done = 0;                       // wire finishes the last queued TX byte
-    uint64_t aa_done = 0;                       // wire finishes the 0xaa (valid when aa_seen)
-    bool aa_seen = false;
+    uint64_t aa_done = 0;                       // wire finishes the boot loader's 0xaa (valid when aa_seen)
+    bool aa_seen = false;                       // loader_aa() ran (-i given: server.py run)
     uint64_t rx_k = 0;                          // RX bytes read so far
     bool overrun_warned = false;
     uint64_t instr_cnt[(int)Op::INVALID + 1] = {}; // executions per op (index = Op), Stat Report with -t
@@ -25,4 +25,5 @@ struct Timing{
     Cache cache{cfg};
 
     void account(const Decoded& d, const ExecInfo& info);
+    void loader_aa();                           // boot loader sends 0xaa as the CPU starts (cycle 0); call before the first account()
 };

@@ -17,8 +17,6 @@ static std::vector<uint8_t> rx_buf; // whole RX input, already converted like se
 static size_t rx_pos = 0;           // next byte of rx_buf to hand out
 static FILE *uart_out = nullptr;    // TX sink    (default stdout)
 static uint64_t rx_spin = 0;        // consecutive STATUS reads with RX at EOF
-static bool handshake = false;      // -i given: server.py mode, program must send 0xaa before RX works
-static bool aa_sent = false;        // the program has sent its 0xaa
 
 // ---- helpers ----
 
@@ -146,8 +144,6 @@ static bool rx_load(const char *path) {
 
 bool mmio_init(const char *in_path, const char *out_path) {
     uart_out = stdout;
-    handshake = in_path != nullptr;
-    aa_sent = false;
     if (in_path && !rx_load(in_path)) return false;
     if (out_path && !(uart_out = fopen(out_path, "wb"))) {   // binary-clean for PPM
         perror(out_path);
@@ -157,11 +153,6 @@ bool mmio_init(const char *in_path, const char *out_path) {
 }
 
 void mmio_close() {
-    if (handshake && !aa_sent) {    // board fails: server.py waits forever, exit status 2
-        fprintf(stderr, "uart: program never sent 0xaa; server.py would still be waiting (-o output empty)\n");
-        abnormal = true;
-    }
-    handshake = aa_sent = false;
     if (uart_out) fflush(uart_out);
     if (uart_out && uart_out != stdout) fclose(uart_out);
     uart_out = nullptr;
@@ -172,10 +163,6 @@ void mmio_close() {
 // ---- UART ----
 
 uint32_t uart_rx() {
-    if (handshake && !aa_sent) {    // server.py wait_for_0xaa: it sends nothing before the 0xaa
-        fault("uart: program reads RX before sending 0xaa; server.py would wait forever (pc=0x%08x), halting\n", pc);
-        return 0;
-    }
     if (!rx_has_byte()) {           // board: RX_DATA read blocks until a byte comes, so with no input left it hangs
         fault("uart: program waits for input but input is at EOF (pc=0x%08x), halting\n", pc);
         return 0;
@@ -185,16 +172,12 @@ uint32_t uart_rx() {
 }
 
 void uart_tx(uint32_t byte) {
-    if (handshake && !aa_sent) {    // server.py drops every byte up to and including the first 0xaa
-        if ((byte & 0xff) == 0xaa) aa_sent = true;
-        return;
-    }
     fputc((int)(byte & 0xff), uart_out);
 }
 
 uint32_t uart_status() {
     uint32_t s = UART_TX_READY;     // always ready for now (TX busy time = timing model, later)
-    if ((!handshake || aa_sent) && rx_has_byte()) {
+    if (rx_has_byte()) {
         s |= UART_RX_VALID;
         rx_spin = 0;
     } else if (++rx_spin >= SPIN_LIMIT) {   // polling RX forever with nothing left
@@ -203,7 +186,6 @@ uint32_t uart_status() {
     return s;                       // RX_ERROR / RX_OVERRUN never set in sim
 }
 
-bool   uart_aa_sent()  { return aa_sent; }
 size_t uart_rx_size()  { return rx_buf.size(); }
 
 // ---- 7seg ----

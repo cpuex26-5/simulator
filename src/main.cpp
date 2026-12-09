@@ -29,7 +29,7 @@ uint8_t *dmem;                      // data: dmem = calloc(DMEM_BYTES, 1);
 uint32_t prog_bytes;                // program image size in bytes, set by loader
 uint32_t reg[32], freg[32], pc;
 bool halted;
-bool abnormal;                      // set by fault() or a board-fail warning (no 0xaa, RX overrun): sim exits with status 2
+bool abnormal;                      // set by fault() or a board-fail warning (RX overrun): sim exits with status 2
 uint64_t instr_count;               // executed instructions (Stat Report)
 
 // abnormal exit: print the error + backtrace to stderr, then halt with abnormal = true
@@ -56,7 +56,7 @@ static void usage(const char *prog, FILE *out) {
         "  -l, --log[=FILE]   write trace to FILE, default to trace.log\n"
         "  -i, --input FILE   UART input (RX) from FILE, default: no input\n"
         "                     converted like server.py -d: .sld/.txt -> 4-byte words, else raw\n"
-        "                     program must send 0xaa first (server.py handshake)\n"
+        "                     0xaa comes from the boot loader: input is readable from the start\n"
         "  -o, --output FILE  UART output (TX) to FILE, default: stdout (-d: <program>.out)\n"
         "  -n, --max-instr N  stop after N instructions (infinite loop, huge trace.log), default: no limit\n"
         "  -j, --json[=FILE]  also write the Stat Report to FILE as JSON (timing keys need -t),\n"
@@ -163,6 +163,7 @@ int main(int argc, char **argv)
 
     // Open MMIO
     if (!mmio_init(inpath, outpath)) return 1;
+    if (opt.timing && inpath) timing.loader_aa();
 
     // program loader
     if (!loader(path)) return 1;

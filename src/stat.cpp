@@ -86,7 +86,7 @@ void stat_print(const Timing *timing, bool sort_it) {
 }
 
 // ---- JSON, --json FILE ----
-// Same numbers as the text report; keys missing when not measured (no -t, no UART TX, no 0xaa).
+// Same numbers as the text report; keys missing when not measured (no -t, no UART TX, no -i).
 //   { "instr_count": N, "cycle_count": N, "uart_drained": N, "program_send": N,
 //     "server_py_time": { "clk": N, "seconds": X, "clk_mhz": N },
 //     "cache": { "hits": N, "total": N, "percent": X },
