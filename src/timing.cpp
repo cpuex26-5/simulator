@@ -25,11 +25,7 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     const bool load_fwd = cfg.forward && cfg.load_forward;   // load value from MEM; off = from WB only, store waits for its data in EX too
     uint64_t ok = 0;
     switch (d.op) {
-    case Op::LB:
-    case Op::LH:
-    case Op::LW:
-    case Op::LBU:
-    case Op::LHU:       ok = ready[d.rs1];  break;   // x <- x
+    case Op::LW:        ok = ready[d.rs1];  break;   // x <- x
 
     case Op::ADDI:
     case Op::SLLI:
@@ -43,8 +39,6 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
 
     case Op::AUIPC:     break;      // no source
 
-    case Op::SB:
-    case Op::SH:
     case Op::SW:        ok = load_fwd ? ready[d.rs1] : std::max(ready[d.rs1], ready[d.rs2]);  break;   // base, data (store uses only base in EX, load->store with same rs2 can forwarding MEM->MEM)
 
     case Op::ADD:
@@ -99,11 +93,7 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     // EX, latency
     uint64_t lat=0;
     switch (d.op) { // fpu, etc.
-    case Op::LB:
-    case Op::LH:
     case Op::LW:
-    case Op::LBU:
-    case Op::LHU:
 
     case Op::ADDI:
     case Op::SLLI:
@@ -117,8 +107,6 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
 
     case Op::AUIPC:
 
-    case Op::SB:
-    case Op::SH:
     case Op::SW:
 
     case Op::ADD:
@@ -171,11 +159,11 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     e[EX] = b[EX] + lat;
     
     // 4. MEM   
-    if (Op::SB <= d.op && d.op <= Op::SW) b[MEM] = std::max({e[EX], pb[WB], ready[d.rs2]});   // load->store with same rs2 can forwarding MEM->MEM (int)
+    if (d.op == Op::SW) b[MEM] = std::max({e[EX], pb[WB], ready[d.rs2]});   // load->store with same rs2 can forwarding MEM->MEM (int)
     else if (d.op == Op::FSW) b[MEM] = std::max({e[EX], pb[WB], fready[d.rs2]});              // load->store with same rs2 can forwarding MEM->MEM (fpu)
     else b[MEM] = std::max(e[EX], pb[WB]);
     if (info.is_mem) {
-        if (info.mem_addr == UART_TX_DATA && Op::SB <= d.op && d.op <= Op::SW) {   // TX store: into the TX FIFO, stalls only when full
+        if (info.mem_addr == UART_TX_DATA && d.op == Op::SW) {   // TX store: into the TX FIFO, stalls only when full
             uint64_t t = b[MEM];
             while (!tx_start.empty() && tx_start.front() <= t) tx_start.pop_front();   // those bytes already left the FIFO
             if (tx_start.size() >= cfg.uart_tx_fifo) { t = tx_start.front(); tx_start.pop_front(); }   // full: wait until one leaves
@@ -184,7 +172,7 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
             tx_start.push_back(start);
             tx_done = start + cfg.uart_byte_cycles;
         }
-        else if (info.mem_addr == UART_RX_DATA && Op::LB <= d.op && d.op <= Op::LHU && uart_rx_size()) {   // (no input: plain MMIO below)   // RX load: blocks until the byte has arrived
+        else if (info.mem_addr == UART_RX_DATA && d.op == Op::LW && uart_rx_size()) {   // (no input: plain MMIO below)   // RX load: blocks until the byte has arrived
             uint64_t arrive = aa_done + cfg.server_delay + (rx_k + 1) * cfg.uart_byte_cycles;   // server sends back to back
             e[MEM] = std::max(b[MEM], arrive) + cfg.lat_mmio;
             if (!overrun_warned && rx_k + cfg.uart_rx_fifo < uart_rx_size()
@@ -212,11 +200,7 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     // if forward: e[EX] when not load / e[MEM] when load (e[WB] if load_forward 0)
     // else: e[WB]
     switch (d.op) {
-        case Op::LB:
-        case Op::LH:
-        case Op::LW:
-        case Op::LBU:
-        case Op::LHU:       ready[d.rd] = std::max(ready[d.rd], load_fwd ? e[MEM] : e[WB]);  break;  // load ready after MEM (WB if load_forward 0)
+        case Op::LW:        ready[d.rd] = std::max(ready[d.rd], load_fwd ? e[MEM] : e[WB]);  break;  // load ready after MEM (WB if load_forward 0)
 
         case Op::ADDI:
         case Op::SLLI:
@@ -230,8 +214,6 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
 
         case Op::AUIPC:     ready[d.rd] = std::max(ready[d.rd], cfg.forward ? e[EX] : e[WB]);  break;
 
-        case Op::SB:
-        case Op::SH:
         case Op::SW:        break;   // no write
 
         case Op::ADD:

@@ -45,9 +45,9 @@ static void st(ostream &os, ExecInfo info, uint32_t v, int bytes) { os << " mem 
 
 // mnemonic per Op, same order as enum class Op in sim.hpp
 static const char *opname[] = {
-    "lb", "lh", "lw", "lbu", "lhu", "addi", "slli", "slti",
-    "sltiu", "xori", "srli", "srai", "ori", "andi", "auipc", "sb",
-    "sh", "sw", "add", "sub", "sll", "slt", "sltu", "xor",
+    "lw", "addi", "slli", "slti",
+    "sltiu", "xori", "srli", "srai", "ori", "andi", "auipc",
+    "sw", "add", "sub", "sll", "slt", "sltu", "xor",
     "srl", "sra", "or", "and", "lui", "beq", "bne", "blt",
     "bge", "bltu", "bgeu", "jalr", "jal", "fadd.s", "fsub.s", "fmul.s",
     "fdiv.s", "fsqrt.s", "fmin.s", "fmax.s", "feq.s", "flt.s", "fle.s", "flw",
@@ -72,11 +72,7 @@ static string plain(Decoded d, uint32_t pc) {
     auto link = [&](const string &to) { return d.rd == 0 ? "goto " + to : rd + " = pc + 4, goto " + to; };
 
     switch (d.op) {
-    case Op::LB:     return rd + " = (i8) " + mem;
-    case Op::LH:     return rd + " = (i16) " + mem;
     case Op::LW:     return rd + " = " + mem;
-    case Op::LBU:    return rd + " = (u8) " + mem;
-    case Op::LHU:    return rd + " = (u16) " + mem;
 
     case Op::ADDI:
         if (d.rd == 0 && d.rs1 == 0 && d.imm == 0) return "nop";
@@ -95,8 +91,6 @@ static string plain(Decoded d, uint32_t pc) {
     case Op::AUIPC:  return rd + " = pc + " + hx(d.imm);
     case Op::LUI:    return rd + " = " + hx(d.imm);
 
-    case Op::SB:     return mem + " = (u8) " + b;
-    case Op::SH:     return mem + " = (u16) " + b;
     case Op::SW:     return mem + " = " + b;
 
     case Op::ADD:    return rd + " = " + a + " + " + b;
@@ -178,11 +172,7 @@ void print_instr(ostream &os, Decoded d, uint32_t pc, InstrFmt fmt) {
         return;
     }
     switch (d.op) {
-    case Op::LB:       LD(os, "lb", d);    break;
-    case Op::LH:       LD(os, "lh", d);    break;
     case Op::LW:       LD(os, "lw", d);    break;
-    case Op::LBU:      LD(os, "lbu", d);   break;
-    case Op::LHU:      LD(os, "lhu", d);   break;
 
     case Op::ADDI:     I(os, "addi", d);   break;
     case Op::SLLI:     I(os, "slli", d);   break;
@@ -196,8 +186,6 @@ void print_instr(ostream &os, Decoded d, uint32_t pc, InstrFmt fmt) {
 
     case Op::AUIPC:    U(os, "auipc", d);  break;
 
-    case Op::SB:       ST(os, "sb", d);    break;
-    case Op::SH:       ST(os, "sh", d);    break;
     case Op::SW:       ST(os, "sw", d);    break;
 
     case Op::ADD:      R(os, "add", d);    break;
@@ -260,11 +248,7 @@ void print_instr(ostream &os, Decoded d, uint32_t pc, InstrFmt fmt) {
 void print_commit(ostream &os, Decoded d, ExecInfo info) {
     phex(os, info.pc); os << " ("; phex(os, d.instr); os << ")";
     switch (d.op) {
-    case Op::LB:
-    case Op::LH:
-    case Op::LW:
-    case Op::LBU:
-    case Op::LHU:      xw(os, d); ld(os, info);  break;
+    case Op::LW:       xw(os, d); ld(os, info);  break;
 
     case Op::ADDI:
     case Op::SLLI:
@@ -278,8 +262,6 @@ void print_commit(ostream &os, Decoded d, ExecInfo info) {
 
     case Op::AUIPC:    xw(os, d);  break;
 
-    case Op::SB:       st(os, info, reg[d.rs2], 1);  break;
-    case Op::SH:       st(os, info, reg[d.rs2], 2);  break;
     case Op::SW:       st(os, info, reg[d.rs2], 4);  break;
 
     case Op::ADD:

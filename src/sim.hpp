@@ -19,11 +19,7 @@
 
 enum class Op : uint8_t {
     // 0000011 (3)   I-type   loads
-    LB,       // rd = SignExt([Address]7:0)            load byte
-    LH,       // rd = SignExt([Address]15:0)           load half
     LW,       // rd = [Address]31:0                    load word
-    LBU,      // rd = ZeroExt([Address]7:0)            load byte unsigned
-    LHU,      // rd = ZeroExt([Address]15:0)           load half unsigned
 
     // 0010011 (19)  I-type   ALU immediate
     ADDI,     // rd = rs1 + SignExt(imm)               add immediate
@@ -40,8 +36,6 @@ enum class Op : uint8_t {
     AUIPC,    // rd = {upimm, 12'b0} + PC              add upper immediate to PC
 
     // 0100011 (35)  S-type   stores
-    SB,       // [Address]7:0  = rs2 7:0               store byte
-    SH,       // [Address]15:0 = rs2 15:0              store half
     SW,       // [Address]31:0 = rs2                   store word
 
     // 0110011 (51)  R-type   ALU register

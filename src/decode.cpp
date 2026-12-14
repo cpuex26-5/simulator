@@ -86,11 +86,7 @@ Decoded decode(uint32_t instr) {
     // ---- Table B.1 RV32I ----
     case OPC_LOAD:                                  // 0000011 (3)
         switch (funct3) {
-            case 0b000: d.op = Op::LB;  break;
-            case 0b001: d.op = Op::LH;  break;
             case 0b010: d.op = Op::LW;  break;
-            case 0b100: d.op = Op::LBU; break;
-            case 0b101: d.op = Op::LHU; break;
         }
         break;
 
@@ -115,8 +111,6 @@ Decoded decode(uint32_t instr) {
 
     case OPC_STORE:                                 // 0100011 (35)
         switch (funct3) {
-            case 0b000: d.op = Op::SB; break;
-            case 0b001: d.op = Op::SH; break;
             case 0b010: d.op = Op::SW; break;
         }
         break;

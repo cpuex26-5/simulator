@@ -31,45 +31,41 @@ static void mmio_fault(uint32_t addr, const char *op) {
     fault("MMIO: invalid %s at addr=0x%08x pc=0x%08x (wrong direction or unmapped)\n", op, addr, pc);
 }
 
-// misaligned access check: DMEM is word-addressed with byte strobes (fpu-memory),
-// so a word must start at a multiple of 4 and a half at a multiple of 2
-static bool aligned(uint32_t addr, int bytes, const char *op) {
-    if ((addr & (bytes - 1)) == 0) return true;
-    fault("misaligned %s: addr=0x%08x size=%d pc=0x%08x\n", op, addr, bytes, pc);
+// misaligned access check: DMEM is word-addressed (fpu-memory), so a word must start at a multiple of 4
+static bool aligned(uint32_t addr, const char *op) {
+    if ((addr & 3) == 0) return true;
+    fault("misaligned %s: addr=0x%08x pc=0x%08x\n", op, addr, pc);
     return false;
 }
 
-// per DMEM byte: stored yet? (board never initializes DMEM; load of unwritten byte warns)
-static bool written[DMEM_BYTES];
+// per DMEM word: stored yet? (board never initializes DMEM; load of unwritten word warns)
+static bool written[DMEM_BYTES / 4];
 
-static uint32_t load(uint32_t addr, int bytes) {
-    if (!aligned(addr, bytes, "load")) return 0;
+static uint32_t load(uint32_t addr) {
+    if (!aligned(addr, "load")) return 0;
     switch (addr) {
     case UART_RX_DATA:      return uart_rx();           // MMIO read bits[7:0] from uart
     case UART_STATUS:       return uart_status();       // MMIO read 4-bit status
     }
     if (addr >= 0xffff0000) { mmio_fault(addr, "load"); return 0; }
-    if ((uint64_t)addr + bytes > DMEM_BYTES) { mem_fault(addr); return 0; }
-    for (int i = 0; i < bytes; i++)
-        if (!written[addr + i]) {
-            fprintf(stderr, "warning: load before any store: addr=0x%08x size=%d pc=0x%08x\n", addr, bytes, pc);
-            break;
-        }
-    uint32_t v = 0;
-    std::memcpy(&v, dmem + addr, bytes);
+    if (addr >= DMEM_BYTES) { mem_fault(addr); return 0; }
+    if (!written[addr >> 2])
+        fprintf(stderr, "warning: load before any store: addr=0x%08x pc=0x%08x\n", addr, pc);
+    uint32_t v;
+    std::memcpy(&v, dmem + addr, 4);
     return v;
 }
 
-static void store(uint32_t addr, uint32_t v, int bytes) {
-    if (!aligned(addr, bytes, "store")) return;
+static void store(uint32_t addr, uint32_t v) {
+    if (!aligned(addr, "store")) return;
     switch (addr) {
     case UART_TX_DATA:      uart_tx(v & 0xff); return;     // MMIO write bits[7:0] from uart
     case SEVENSEG_DATA:     seven_seg(v); return;          // 7seg write bits[31:0]
     }
     if (addr >= 0xffff0000) { mmio_fault(addr, "store"); return; }
-    if ((uint64_t)addr + bytes > DMEM_BYTES) { mem_fault(addr); return; }
-    for (int i = 0; i < bytes; i++) written[addr + i] = true;
-    std::memcpy(dmem + addr, &v, bytes);
+    if (addr >= DMEM_BYTES) { mem_fault(addr); return; }
+    written[addr >> 2] = true;
+    std::memcpy(dmem + addr, &v, 4);
 }
 
 ExecInfo execute(const Decoded& d) {
@@ -84,12 +80,7 @@ ExecInfo execute(const Decoded& d) {
 
     switch (d.op) {
     // ---- loads (0000011) ----
-    case Op::LB:  reg[d.rd] = (int32_t)(int8_t) load(addr, 1); info.is_mem = true; info.mem_addr = addr; break;
-    // (int32_t)(int8_t) receives 1-byte int as signed int8_t first, then preserve the sign while bit-extended with (int32_t)
-    case Op::LH:  reg[d.rd] = (int32_t)(int16_t)load(addr, 2); info.is_mem = true; info.mem_addr = addr; break;
-    case Op::LW:  reg[d.rd] =                   load(addr, 4); info.is_mem = true; info.mem_addr = addr; break;
-    case Op::LBU: reg[d.rd] = (uint8_t) load(addr, 1);         info.is_mem = true; info.mem_addr = addr; break;
-    case Op::LHU: reg[d.rd] = (uint16_t)load(addr, 2);         info.is_mem = true; info.mem_addr = addr; break;
+    case Op::LW:  reg[d.rd] = load(addr); info.is_mem = true; info.mem_addr = addr; break;
 
     // ---- ALU immediate (0010011) ----
     case Op::ADDI:  reg[d.rd] = a + d.imm;                              break;
@@ -106,9 +97,7 @@ ExecInfo execute(const Decoded& d) {
     case Op::AUIPC: reg[d.rd] = pc + d.imm;                             break;
 
     // ---- stores (0100011) ----
-    case Op::SB: store(addr, b, 1); info.is_mem = info.is_store = true; info.mem_addr = addr; break;
-    case Op::SH: store(addr, b, 2); info.is_mem = info.is_store = true; info.mem_addr = addr; break;
-    case Op::SW: store(addr, b, 4); info.is_mem = info.is_store = true; info.mem_addr = addr; break;
+    case Op::SW: store(addr, b); info.is_mem = info.is_store = true; info.mem_addr = addr; break;
 
     // ---- ALU register (0110011) ----
     case Op::ADD:  reg[d.rd] = a + b;                                   break;
@@ -151,8 +140,8 @@ ExecInfo execute(const Decoded& d) {
     case Op::FLT:   reg[d.rd]  = fpu_flt(fa, fb);   break;
     case Op::FLE:   reg[d.rd]  = fpu_fle(fa, fb);   break;
 
-    case Op::FLW: freg[d.rd] = load(addr, 4);  info.is_mem = true; info.mem_addr = addr; break;
-    case Op::FSW: store(addr, fb, 4);          info.is_mem = info.is_store = true; info.mem_addr = addr; break;
+    case Op::FLW: freg[d.rd] = load(addr);  info.is_mem = true; info.mem_addr = addr; break;
+    case Op::FSW: store(addr, fb);          info.is_mem = info.is_store = true; info.mem_addr = addr; break;
 
     case Op::FCVT_W_S: reg[d.rd]  = (uint32_t)fpu_ftoi(fa);  break;   // float → int (value)
     case Op::FCVT_S_W: freg[d.rd] = fpu_itof((int32_t)a);    break;   // int → float (value)

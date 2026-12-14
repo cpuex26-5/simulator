@@ -282,14 +282,8 @@ void Debugger::check_break(const Decoded &d) {  // check_break for until pc, unt
     // watch, awatch (gdb): when store, load/store, not cleared when hit
     int bytes = 0; bool is_store = false;
     switch (d.op) {
-    case Op::LB: 
-    case Op::LBU:   bytes = 1; break;
-    case Op::LH: 
-    case Op::LHU:   bytes = 2; break;
     case Op::LW: 
     case Op::FLW:   bytes = 4; break;
-    case Op::SB:    bytes = 1; is_store = true; break;
-    case Op::SH:    bytes = 2; is_store = true; break;
     case Op::SW: 
     case Op::FSW:   bytes = 4; is_store = true; break;
     default: return;                        // not a memory instr
@@ -634,8 +628,6 @@ void Debugger::redraw(const Decoded *next) {
 
 static int store_bytes(Op op) {
     switch (op) {
-    case Op::SB: return 1;
-    case Op::SH: return 2;
     case Op::SW: case Op::FSW: return 4;
     default: return 0;
     }
@@ -648,7 +640,7 @@ static char writes(Op op) {
     case Op::FMIN: case Op::FMAX: case Op::FSGNJ: case Op::FSGNJN: case Op::FSGNJX:
     case Op::FLW:  case Op::FCVT_S_W: case Op::FMV_W_X:
         return 'f';
-    case Op::SB: case Op::SH: case Op::SW: case Op::FSW:
+    case Op::SW: case Op::FSW:
     case Op::BEQ: case Op::BNE: case Op::BLT: case Op::BGE: case Op::BLTU: case Op::BGEU:
     case Op::FENCE: case Op::ECALL: case Op::EBREAK: case Op::INVALID:
         return 0;
