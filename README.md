@@ -277,26 +277,26 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `lat_alu`      | 1 |
 | `lat_mem`      | 1 |
 | `lat_WB`       | 1 |
-| `lat_fadd`     | 4 |
-| `lat_fmul`     | 2 |
-| `lat_fdiv`     | 14 |
-| `lat_fsqrt`    | 9 |
+| `lat_fadd`     | 3 |
+| `lat_fmul`     | 1 |
+| `lat_fdiv`     | 2 |
+| `lat_fsqrt`    | 2 |
 | `lat_fcmp`     | 1 |
 | `lat_fcvt`     | 2 |
 | `lat_fmv`      | 1 |
 | `lat_fsgnj`    | 1 |
 | `lat_mmio`     | 1 |
-| `uart_byte_cycles` | 6940 (80 MHz / 115200 baud, 10 bits x 694 clk; RX and TX) |
+| `uart_byte_cycles` | 1040 (105 MHz / ~1 Mbaud, 10 bits x 104 clk; RX and TX) |
 | `uart_rx_fifo` | 2048 (RX FIFO depth in bytes, fpu-memory docs/uart_protcol.md) |
 | `uart_tx_fifo` | 256 (TX FIFO depth in bytes, fpu-memory docs/uart_protcol.md) |
 | `server_delay` | 0 (clk from 0xaa leaving the wire to the first data byte starting; measure on board) |
-| `clk_mhz`      | 80 (core board run 2026-11-23; only for the seconds in the Stat Report) |
-| `miss_penalty` | 20 |
+| `clk_mhz`      | 105 (Core main board build 2026-12-10; only for the seconds in the Stat Report) |
+| `miss_penalty` | 42 (43 clk request to data, measured on board at 80 MHz; 105 MHz value not measured) |
 | `cache_ways`   | 1 (1 = direct-mapped; LRU replacement) |
 | `cache_offset_bits` | 4 (line = 1 << 4 = 16 B) |
-| `cache_index_bits`  | 12 (sets = 1 << 12; lines = sets x ways; 64 KiB, team dcache.sv default) |
+| `cache_index_bits`  | 11 (sets = 1 << 11; lines = sets x ways; 32 KiB, team memory_subsystem.sv) |
 | `forward`      | 1 |
-| `load_forward` | 1 (0 = load value from WB: 2 stalls, load->store data stalls too) |
+| `load_forward` | 0 (0 = load value from WB: 2 stalls, load->store data stalls too) |
 | `bp_enable`    | 1 (0 = every branch/jump waits for EX) |
 | `use_gshare`   | 0 (0 = Bimodal, 1 = GShare) |
 | `ghr_width`    | 8 (1..8) |
