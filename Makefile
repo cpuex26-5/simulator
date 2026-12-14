@@ -5,7 +5,7 @@
 
 CXX      := g++
 CXXFLAGS := -std=c++17 -Wall -Wextra -MMD -MP
-OPT      := -O2
+OPT      := -O3 -flto	# -flto: inline across .cpp files (execute, fpu, timing, cache)
 DBG      := -O0 -g -fsanitize=address,undefined
 
 # every .cpp under src/, including subfolders (src/core/, src/timing/, ...)
