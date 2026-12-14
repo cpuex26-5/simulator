@@ -7,11 +7,21 @@
 
 enum Stage { IF, ID, EX, MEM, WB};
 
+// what one op reads / writes, looked up by Op (built once from timing.cfg)
+enum RegFile : uint8_t { NO_SRC, X, F, NO_DST };    // row of ready[][]
+struct OpTiming {
+    RegFile ex1 = NO_SRC, ex2 = NO_SRC;     // rs1 / rs2 needed at the start of EX
+    RegFile mem2 = NO_SRC;                  // rs2 needed at the start of MEM (store data, load_forward 1)
+    RegFile dst = NO_DST;                   // rd
+    Stage done = EX;                        // rd usable from e[done]
+    uint64_t lat = 0;                       // EX latency
+};
+
 struct Timing{
     uint64_t cycle = 0;
     uint64_t b[5] = {0}, e[5] = {0};            // start/end time of 5-stage
     uint64_t pb[5] = {0}, pe[5] = {0};          // previous start/end time of 5-stage
-    uint64_t ready[32] = {}, fready[32] = {};
+    uint64_t ready[4][32] = {};                 // [RegFile][reg]: usable from; NO_SRC row stays 0, NO_DST row is never read
     // UART (TX FIFO + wire, RX arrival from server.py)
     std::deque<uint64_t> tx_start;              // wire start time of queued TX bytes not yet on the wire
     uint64_t tx_done = 0;                       // wire finishes the last queued TX byte
@@ -23,6 +33,9 @@ struct Timing{
     TimingConfig cfg;                           // first: branch and cache are built from it
     Branch branch{cfg};
     Cache cache{cfg};
+    OpTiming op_timing[(int)Op::INVALID + 1];
+
+    Timing();
 
     void account(const Decoded& d, const ExecInfo& info);
     void loader_aa();                           // boot loader sends 0xaa as the CPU starts (cycle 0); call before the first account()
