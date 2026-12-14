@@ -96,6 +96,23 @@ enum class Op : uint8_t {
     FMV_X_W,  // rd = fs1                              move to integer register
     FMV_W_X,  // fd = rs1                              move to f.p. register
 
+    // ---- team instructions (isa v0.2.0) ----
+
+    // 1010011 (83)  R-type
+    FLOOR,    // fd = floor(fs1)                       round down, result is a float
+
+    // 1111011 (123) B-type   float branches
+    FBEQ,     // if (fs1 == fs2) PC = BTA              float branch if =
+    FBNE,     // if (fs1 != fs2) PC = BTA              float branch if ≠
+    FBLT,     // if (fs1 <  fs2) PC = BTA              float branch if <
+    FBGE,     // if (fs1 >= fs2) PC = BTA              float branch if ≥
+
+    // 0001011 (11)  U-type
+    FLUI,     // fd = {upimm, 12'b0}                   float load upper immediate
+
+    // 0101011 (43)  I-type
+    FLHI,     // fd = {fs1[31:12], uimm}               float load lower immediate (12 bits, zero-extended)
+
     // not in table: system (1110011 / 0001111) + decoder fallback
     FENCE,    // memory ordering; no-op in single-core sim
     ECALL,    // environment call: team-defined (I/O / halt)

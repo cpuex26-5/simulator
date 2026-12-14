@@ -10,6 +10,7 @@ uint32_t fpu_fsub (uint32_t a, uint32_t b);
 uint32_t fpu_fmul (uint32_t a, uint32_t b);
 uint32_t fpu_fdiv (uint32_t a, uint32_t b);
 uint32_t fpu_fsqrt(uint32_t a);
+uint32_t fpu_floor(uint32_t a);
 uint32_t fpu_fsgnj(uint32_t a, uint32_t b);
 uint32_t fpu_fsgnjn(uint32_t a, uint32_t b);
 uint32_t fpu_fsgnjx(uint32_t a, uint32_t b);

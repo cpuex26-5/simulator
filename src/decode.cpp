@@ -3,18 +3,21 @@
 enum : uint32_t {
     OPC_LOAD     = 0b0000011,   //   3  I  lb lh lw lbu lhu
     OPC_LOAD_FP  = 0b0000111,   //   7  I  flw
+    OPC_FLUI     = 0b0001011,   //  11  U  flui
     OPC_MISC_MEM = 0b0001111,   //  15  I  fence
     OPC_OP_IMM   = 0b0010011,   //  19  I  addi slli slti sltiu xori srli srai ori andi
     OPC_AUIPC    = 0b0010111,   //  23  U  auipc
     OPC_STORE    = 0b0100011,   //  35  S  sb sh sw
     OPC_STORE_FP = 0b0100111,   //  39  S  fsw
+    OPC_FLHI     = 0b0101011,   //  43  I  flhi
     OPC_OP       = 0b0110011,   //  51  R  add sub sll slt sltu xor srl sra or and
     OPC_LUI      = 0b0110111,   //  55  U  lui
-    OPC_OP_FP    = 0b1010011,   //  83  R  fadd fsub fmul fdiv fsqrt fmin fmax feq flt fle fcvt fmv
+    OPC_OP_FP    = 0b1010011,   //  83  R  fadd fsub fmul fdiv fsqrt floor fmin fmax feq flt fle fcvt fmv
     OPC_BRANCH   = 0b1100011,   //  99  B  beq bne blt bge bltu bgeu
     OPC_JALR     = 0b1100111,   // 103  I  jalr
     OPC_JAL      = 0b1101111,   // 111  J  jal
     OPC_SYSTEM   = 0b1110011,   // 115  I  ecall ebreak
+    OPC_FBRANCH  = 0b1111011,   // 123  B  fbeq fbne fblt fbge
 };
 
 enum class Fmt : uint8_t { R, I, S, B, U, J, INVALID };
@@ -24,18 +27,21 @@ constexpr Fmt opc_fmt(uint32_t opc) {
     switch (opc) {
         case OPC_LOAD:     return Fmt::I;   //   3  lb lh lw lbu lhu
         case OPC_LOAD_FP:  return Fmt::I;   //   7  flw
+        case OPC_FLUI:     return Fmt::U;   //  11  flui
         case OPC_MISC_MEM: return Fmt::I;   //  15  fence
         case OPC_OP_IMM:   return Fmt::I;   //  19  addi slli slti sltiu xori srli srai ori andi
         case OPC_AUIPC:    return Fmt::U;   //  23  auipc
         case OPC_STORE:    return Fmt::S;   //  35  sb sh sw
         case OPC_STORE_FP: return Fmt::S;   //  39  fsw
+        case OPC_FLHI:     return Fmt::I;   //  43  flhi
         case OPC_OP:       return Fmt::R;   //  51  add sub sll slt sltu xor srl sra or and
         case OPC_LUI:      return Fmt::U;   //  55  lui
-        case OPC_OP_FP:    return Fmt::R;   //  83  fadd fsub fmul fdiv fsqrt fmin fmax feq flt fle fcvt fmv
+        case OPC_OP_FP:    return Fmt::R;   //  83  fadd fsub fmul fdiv fsqrt floor fmin fmax feq flt fle fcvt fmv
         case OPC_BRANCH:   return Fmt::B;   //  99  beq bne blt bge bltu bgeu
         case OPC_JALR:     return Fmt::I;   // 103  jalr
         case OPC_JAL:      return Fmt::J;   // 111  jal
         case OPC_SYSTEM:   return Fmt::I;   // 115  ecall ebreak
+        case OPC_FBRANCH:  return Fmt::B;   // 123  fbeq fbne fblt fbge
         default:           return Fmt::INVALID;
     }
 }
@@ -167,6 +173,7 @@ Decoded decode(uint32_t instr) {
             case 0b0001000: d.op = Op::FMUL; break;
             case 0b0001100: d.op = Op::FDIV; break;
             case 0b0101100: if (rs2 == 0) d.op = Op::FSQRT; break;
+            case 0b0100000: if (rs2 == 0 && funct3 == 0b000) d.op = Op::FLOOR; break;
             case 0b0010000:
                 if      (funct3 == 0b000) d.op = Op::FSGNJ;
                 else if (funct3 == 0b001) d.op = Op::FSGNJN;
@@ -194,6 +201,24 @@ Decoded decode(uint32_t instr) {
 
     case OPC_STORE_FP:                              // 0100111 (39)
         if (funct3 == 0b010) d.op = Op::FSW;
+        break;
+
+    // ---- team instructions (isa v0.2.0) ----
+    case OPC_FBRANCH:                               // 1111011 (123)
+        switch (funct3) {
+            case 0b000: d.op = Op::FBEQ; break;
+            case 0b001: d.op = Op::FBNE; break;
+            case 0b100: d.op = Op::FBLT; break;
+            case 0b101: d.op = Op::FBGE; break;
+        }
+        break;
+
+    case OPC_FLUI:                                  // 0001011 (11)
+        d.op = Op::FLUI;
+        break;
+
+    case OPC_FLHI:                                  // 0101011 (43)
+        if (funct3 == 0b000) { d.op = Op::FLHI; d.imm = instr >> 20; }     // zero-extended
         break;
 
     // ---- not in tables: system ----

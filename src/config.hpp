@@ -10,8 +10,10 @@ struct TimingConfig{
     // default when config file/key missing
     uint64_t lat_IF = 1, lat_ID = 1, lat_alu = 1, lat_mem = 1, lat_WB = 1;
     uint64_t lat_fadd = 3, lat_fmul = 1, lat_fdiv = 2, lat_fsqrt = 2;      // fpu-memory main testbench LATENCY (2026-12-14)
-    uint64_t lat_fcmp = 1, lat_fcvt = 2, lat_fmv = 1;
+    uint64_t lat_fcmp = 1, lat_fcvt = 2, lat_fmv = 1;      // lat_fmv: fmv.x.w/fmv.w.x, flui/flhi
     uint64_t lat_fsgnj = 1;  // fsgnj/fsgnjn/fsgnjx (placeholder, not in FPU team table yet)
+    uint64_t lat_floor = 2;    // fpu-memory floor_tb.sv LATENCY
+    uint64_t lat_fbranch = 2;  // fbeq/fbne/fblt/fbge; not in the core yet, 沼野 expects 2 (2026-12-09)
     uint64_t lat_mmio = 1;   // MMIO access (UART/7seg), bypasses cache
     uint64_t uart_byte_cycles = 1040;  // clk per UART byte, RX and TX: 105 MHz / ~1 Mbaud, 10 bits x 104 clk (Core scripts/create_project.tcl UART_CLK_PER_HALF_BIT = 52)
     uint64_t uart_rx_fifo = 2048;      // RX FIFO depth in bytes (fpu-memory docs/uart_protcol.md); input the program has not read yet beyond it is lost

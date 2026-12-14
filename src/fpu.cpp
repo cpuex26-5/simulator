@@ -15,6 +15,7 @@ uint32_t fpu_fsub (uint32_t a, uint32_t b) { return u(f(a) - f(b)); }
 uint32_t fpu_fmul (uint32_t a, uint32_t b) { return u(f(a) * f(b)); }
 uint32_t fpu_fdiv (uint32_t a, uint32_t b) { return u(f(a) / f(b)); }
 uint32_t fpu_fsqrt(uint32_t a)             { return u(std::sqrt(f(a))); }
+uint32_t fpu_floor(uint32_t a)             { return u(std::floor(f(a))); }
 uint32_t fpu_fsgnj(uint32_t a, uint32_t b) { return sign(b) ? a|(1u<<31) : a&~(1u<<31); }
 uint32_t fpu_fsgnjn(uint32_t a, uint32_t b) { return sign(b) ? a&~(1u<<31) : a|(1u<<31); }
 uint32_t fpu_fsgnjx(uint32_t a, uint32_t b) { return sign(b) ? a^(1u<<31) : a; }

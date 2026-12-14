@@ -639,9 +639,11 @@ static char writes(Op op) {
     case Op::FADD: case Op::FSUB: case Op::FMUL: case Op::FDIV: case Op::FSQRT:
     case Op::FMIN: case Op::FMAX: case Op::FSGNJ: case Op::FSGNJN: case Op::FSGNJX:
     case Op::FLW:  case Op::FCVT_S_W: case Op::FMV_W_X:
+    case Op::FLOOR: case Op::FLUI: case Op::FLHI:
         return 'f';
     case Op::SW: case Op::FSW:
     case Op::BEQ: case Op::BNE: case Op::BLT: case Op::BGE: case Op::BLTU: case Op::BGEU:
+    case Op::FBEQ: case Op::FBNE: case Op::FBLT: case Op::FBGE:
     case Op::FENCE: case Op::ECALL: case Op::EBREAK: case Op::INVALID:
         return 0;
     default:

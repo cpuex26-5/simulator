@@ -148,6 +148,15 @@ ExecInfo execute(const Decoded& d) {
     case Op::FMV_X_W:  reg[d.rd]  = fa;                      break;   // copy bits, no conversion
     case Op::FMV_W_X:  freg[d.rd] = a;                       break;
 
+    // ---- team instructions (isa v0.2.0) ----
+    case Op::FLOOR: freg[d.rd] = fpu_floor(fa);              break;
+    case Op::FBEQ:  info.taken = fpu_feq(fa, fb);            break;
+    case Op::FBNE:  info.taken = !fpu_feq(fa, fb);           break;
+    case Op::FBLT:  info.taken = fpu_flt(fa, fb);            break;
+    case Op::FBGE:  info.taken = fpu_fle(fb, fa);            break;   // a >= b is b <= a
+    case Op::FLUI:  freg[d.rd] = d.imm;                      break;   // imm already = upimm << 12
+    case Op::FLHI:  freg[d.rd] = (fa & 0xfffff000) | d.imm;  break;
+
     // ---- system ----
     case Op::FENCE:  break;                                           // no-op
     case Op::ECALL:  halted = true; break;                            // TODO: team-defined I/O / exit

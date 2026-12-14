@@ -83,6 +83,13 @@ Instructions the simulator decodes (`src/sim.hpp`, `enum class Op`) and the MMIO
 | 1010011 (83) | rm | 1101000 | 00000 | R | `fcvt.s.w fd, rs1` | convert int to float | fd = float(rs1) |
 | 1010011 (83) | 000 | 1110000 | 00000 | R | `fmv.x.w rd, fs1` | move to integer register | rd = fs1 |
 | 1010011 (83) | 000 | 1111000 | 00000 | R | `fmv.w.x fd, rs1` | move to f.p. register | fd = rs1 |
+| 1010011 (83) | 000 | 0100000 | 00000 | R | `floor fd, fs1` | round down, result is a float | fd = floor(fs1) |
+| 1111011 (123) | 000 | – | – | B | `fbeq fs1, fs2, label` | float branch if = | if (fs1 == fs2) PC = BTA |
+| 1111011 (123) | 001 | – | – | B | `fbne fs1, fs2, label` | float branch if ≠ | if (fs1 ≠ fs2) PC = BTA |
+| 1111011 (123) | 100 | – | – | B | `fblt fs1, fs2, label` | float branch if < | if (fs1 < fs2) PC = BTA |
+| 1111011 (123) | 101 | – | – | B | `fbge fs1, fs2, label` | float branch if ≥ | if (fs1 ≥ fs2) PC = BTA |
+| 0001011 (11) | – | – | – | U | `flui fd, upimm` | float load upper immediate | fd = {upimm, 12'b0} |
+| 0101011 (43) | 000 | – | – | I | `flhi fd, fs1, uimm` | float load lower immediate (uimm = 12 bits here, zero-extended) | fd = {fs1<sub>31:12</sub>, uimm} |
 
 fs1, fs2, fd: floating-point registers, encoded in fields rs1, rs2, and rd. fmt: precision (single = 00<sub>2</sub>). rm: rounding mode (0 = to nearest, 1 = toward zero, 2 = down, 3 = up, 4 = to nearest (max magnitude), 7 = dynamic).
 

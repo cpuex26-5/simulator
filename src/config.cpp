@@ -43,7 +43,7 @@ const vector<pair<const char*, uint64_t TimingConfig::*>> &TimingConfig::keys() 
         {"lat_fadd", &TimingConfig::lat_fadd}, {"lat_fmul", &TimingConfig::lat_fmul},
         {"lat_fdiv", &TimingConfig::lat_fdiv}, {"lat_fsqrt", &TimingConfig::lat_fsqrt},
         {"lat_fcmp", &TimingConfig::lat_fcmp}, {"lat_fcvt", &TimingConfig::lat_fcvt}, {"lat_fmv", &TimingConfig::lat_fmv},
-        {"lat_fsgnj", &TimingConfig::lat_fsgnj},
+        {"lat_fsgnj", &TimingConfig::lat_fsgnj}, {"lat_floor", &TimingConfig::lat_floor}, {"lat_fbranch", &TimingConfig::lat_fbranch},
         {"lat_mmio", &TimingConfig::lat_mmio}, {"uart_byte_cycles", &TimingConfig::uart_byte_cycles}, {"uart_rx_fifo", &TimingConfig::uart_rx_fifo},
         {"uart_tx_fifo", &TimingConfig::uart_tx_fifo},
         {"server_delay", &TimingConfig::server_delay}, {"clk_mhz", &TimingConfig::clk_mhz},

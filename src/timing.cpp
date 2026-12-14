@@ -33,6 +33,10 @@ Timing::Timing() {
     set({Op::FCVT_S_W},                                                 {X,      NO_SRC, NO_SRC, F,      alu,  cfg.lat_fcvt});
     set({Op::FMV_X_W},                                                  {F,      NO_SRC, NO_SRC, X,      alu,  cfg.lat_fmv});
     set({Op::FMV_W_X},                                                  {X,      NO_SRC, NO_SRC, F,      alu,  cfg.lat_fmv});
+    set({Op::FLOOR},                                                    {F,      NO_SRC, NO_SRC, F,      alu,  cfg.lat_floor});
+    set({Op::FBEQ, Op::FBNE, Op::FBLT, Op::FBGE},                       {F,      F,      NO_SRC, NO_DST, EX,   cfg.lat_fbranch});
+    set({Op::FLUI},                                                     {NO_SRC, NO_SRC, NO_SRC, F,      alu,  cfg.lat_fmv});
+    set({Op::FLHI},                                                     {F,      NO_SRC, NO_SRC, F,      alu,  cfg.lat_fmv});
     // FENCE, ECALL, EBREAK, INVALID: no registers, 0 EX latency (default row)
 }
 

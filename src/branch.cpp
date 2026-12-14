@@ -15,6 +15,7 @@ Branch::Branch(const TimingConfig& cfg)
 // return = JALR that pops with imm 0; without RAS it is a plain JALR
 BrKind Branch::classify(const Decoded& d) const {
     if (Op::BEQ <= d.op && d.op <= Op::BGEU) return BrKind::BRANCH;
+    if (Op::FBEQ <= d.op && d.op <= Op::FBGE) return BrKind::BRANCH;
     if (d.op == Op::JAL) return BrKind::JAL;
     if (d.op != Op::JALR) return BrKind::NONE;
 

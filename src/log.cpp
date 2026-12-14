@@ -36,6 +36,9 @@ static void FST(ostream &os, const char *m, Decoded d) { os << m << " f" << +d.r
 static void XF (ostream &os, const char *m, Decoded d) { os << m << " x" << +d.rd << ", f" << +d.rs1; }                      // x <- f
 static void FX (ostream &os, const char *m, Decoded d) { os << m << " f" << +d.rd << ", x" << +d.rs1; }                      // f <- x
 static void FF (ostream &os, const char *m, Decoded d) { os << m << " f" << +d.rd << ", f" << +d.rs1; }                      // f <- f
+static void FB (ostream &os, const char *m, Decoded d, uint32_t pc) { os << m << " f" << +d.rs1 << ", f" << +d.rs2 << ", "; phex(os, pc + d.imm); }   // float branch
+static void FU (ostream &os, const char *m, Decoded d) { os << m << " f" << +d.rd << ", "; phex(os, (uint32_t)d.imm >> 12, 5); }                 // f <- upimm
+static void FI (ostream &os, const char *m, Decoded d) { os << m << " f" << +d.rd << ", f" << +d.rs1 << ", "; phex(os, d.imm, 3); }              // f <- f, uimm
 
 // ---- commit line: spike --log-commits field writers ----
 static void xw(ostream &os, Decoded d) { if (d.rd) { os << " x" << left << setw(2) << +d.rd << right << " "; phex(os, reg[d.rd]); } }  // x0 write: not logged (spike)
@@ -52,6 +55,7 @@ static const char *opname[] = {
     "bge", "bltu", "bgeu", "jalr", "jal", "fadd.s", "fsub.s", "fmul.s",
     "fdiv.s", "fsqrt.s", "fmin.s", "fmax.s", "feq.s", "flt.s", "fle.s", "flw",
     "fsw", "fsgnj.s", "fsgnjn.s", "fsgnjx.s", "fcvt.w.s", "fcvt.s.w", "fmv.x.w", "fmv.w.x",
+    "floor", "fbeq", "fbne", "fblt", "fbge", "flui", "flhi",
     "fence", "ecall", "ebreak", "invalid",
 };
 static_assert(sizeof(opname) / sizeof(opname[0]) == (int)Op::INVALID + 1, "opname must list every Op");
@@ -135,6 +139,14 @@ static string plain(Decoded d, uint32_t pc) {
     case Op::FCVT_S_W: return fd + " = (float) " + a;
     case Op::FMV_X_W:  return rd + " = bits " + fa;
     case Op::FMV_W_X:  return fd + " = bits " + a;
+
+    case Op::FLOOR:  return fd + " = floor(" + fa + ")";
+    case Op::FBEQ:   return fa + " == " + fb + " ? " + target;
+    case Op::FBNE:   return fa + " != " + fb + " ? " + target;
+    case Op::FBLT:   return fa + " < " + fb + " ? " + target;
+    case Op::FBGE:   return fa + " >= " + fb + " ? " + target;
+    case Op::FLUI:   return fd + " = bits " + hx(d.imm);
+    case Op::FLHI:   return fd + " = " + fa + " with low 12 bits " + hx(d.imm);
 
     case Op::FENCE:  return "fence (no-op)";
     case Op::ECALL:  return "ecall";
@@ -235,6 +247,14 @@ void print_instr(ostream &os, Decoded d, uint32_t pc, InstrFmt fmt) {
     case Op::FMV_X_W:  XF(os, "fmv.x.w", d);  break;
     case Op::FMV_W_X:  FX(os, "fmv.w.x", d);  break;
 
+    case Op::FLOOR:    FF(os, "floor", d);    break;
+    case Op::FBEQ:     FB(os, "fbeq", d, pc); break;
+    case Op::FBNE:     FB(os, "fbne", d, pc); break;
+    case Op::FBLT:     FB(os, "fblt", d, pc); break;
+    case Op::FBGE:     FB(os, "fbge", d, pc); break;
+    case Op::FLUI:     FU(os, "flui", d);     break;
+    case Op::FLHI:     FI(os, "flhi", d);     break;
+
     // TODO: What to do?
     case Op::FENCE: 
     case Op::ECALL:
@@ -310,6 +330,14 @@ void print_commit(ostream &os, Decoded d, ExecInfo info) {
     case Op::FMV_X_W:  xw(os, d);  break;   // -> x reg
     case Op::FCVT_S_W:
     case Op::FMV_W_X:  fw(os, d);  break;   // -> f reg
+
+    case Op::FLOOR:
+    case Op::FLUI:
+    case Op::FLHI:     fw(os, d);  break;
+    case Op::FBEQ:
+    case Op::FBNE:
+    case Op::FBLT:
+    case Op::FBGE:     break;   // no write
 
     // TODO: what to do?
     case Op::FENCE: 

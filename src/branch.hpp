@@ -51,7 +51,7 @@ struct Branch {
 
     explicit Branch(const TimingConfig& cfg);
 
-    BrKind classify(const Decoded& d) const;                // BEQ..BGEU / JAL / JALR return or not (RETURN needs RAS on)
+    BrKind classify(const Decoded& d) const;                // BEQ..BGEU, FBEQ..FBGE / JAL / JALR return or not (RETURN needs RAS on)
     static RasOp  ras_op(const Decoded& d);                 // x1/x5 link-register hints
 
     Prediction predict(uint32_t pc, uint64_t fetch_cycle);  // apply pending with visible <= fetch_cycle, then look up

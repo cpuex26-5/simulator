@@ -285,6 +285,8 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `lat_fcvt`     | 2 |
 | `lat_fmv`      | 1 |
 | `lat_fsgnj`    | 1 |
+| `lat_floor`    | 2 |
+| `lat_fbranch`  | 2 (fbeq/fbne/fblt/fbge; not in the core yet, 沼野 expects 2) |
 | `lat_mmio`     | 1 |
 | `uart_byte_cycles` | 1040 (105 MHz / ~1 Mbaud, 10 bits x 104 clk; RX and TX) |
 | `uart_rx_fifo` | 2048 (RX FIFO depth in bytes, fpu-memory docs/uart_protcol.md) |
