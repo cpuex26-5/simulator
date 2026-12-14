@@ -168,11 +168,15 @@ int main(int argc, char **argv)
     // program loader
     if (!loader(path)) return 1;
 
+    // decode
+    vector<Decoded> decoded(IMEM_WORDS);
+    for (uint32_t i = 0; i < IMEM_WORDS; i++) decoded[i] = decode(imem[i]);
+
     // open log file
     if (opt.log) { log.f.open(logpath); if (!log.f) { perror(logpath); return 1; } }    // open logpath for log
 
     // main execution loop
-    while (!halted) { // loop: fetch -> decode -> debug -> execute -> stats -> log
+    while (!halted) { // loop: fetch (decoded) -> debug -> execute -> stats -> log
         if (max_instr && instr_count >= max_instr) {    // -n limit reached
             fault("max instr count %llu reached (pc=0x%08x), halting\n", (unsigned long long)max_instr, pc);
             break;
@@ -180,11 +184,8 @@ int main(int argc, char **argv)
 
         // fetch
         if (pc >> 2 >= IMEM_WORDS) { fault("pc out of IMEM: 0x%08x\n", pc); break; }
-        uint32_t inst = imem[pc >> 2];
+        const Decoded &d = decoded[pc >> 2];
         instr_count++;                  // count only fetched instrs (pc out of IMEM is not one)
-
-        // decode
-        Decoded d = decode(inst);
 
         // debug: break at a specified pc or mem (spike pc, gdb mem)
         // [ until pc <addr> ] [ watch <addr> ] [ awatch <addr> ]
