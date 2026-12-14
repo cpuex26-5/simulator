@@ -1,6 +1,5 @@
 **Contents**
 - [How to use](#how-to-use)
-  - [RISC-V Assembler](#risc-v-assembler)
   - [Output location](#output-location)
   - [MMIO](#mmio)
   - [Debug features](#debug-features)
@@ -39,14 +38,6 @@
 **Memory:** `prog.bin` is loaded into IMEM at 0 only, like the board's boot loader; the board IMEM is 64 KiB (16Ki instructions), the sim IMEM 256 KiB, so a program past 64 KiB prints `warning: program is N bytes, board IMEM is 65536 bytes` and still runs (exit status 2), and one past 256 KiB is a setup error; DMEM starts unwritten (all 0 in sim, not initialized on board). A load of a byte no store has written prints `warning: load before any store` and the run goes on (exit status unchanged).
 
 **Reminder:** `--log FILE` and `--json FILE` do not work here (optional argument). Use `--log=FILE` / `-lFILE`, `--json=FILE` / `-jFILE`.
-
-### RISC-V Assembler
-
-Usage:
-```
-./test/asb-riscv/asmtobin.sh loop.s           # → loop.bin (.S also works, runs the C preprocessor)
-./test/asb-riscv/asmtobin.sh ../x/foo.s       # works on other folders; output lands beside foo.s
-```
 
 ### Output location
 | source | input | output |
