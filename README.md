@@ -279,12 +279,12 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `lat_floor`    | 2 |
 | `lat_fbranch`  | 2 (fbeq/fbne/fblt/fbge; not in the core yet, 沼野 expects 2) |
 | `lat_mmio`     | 1 |
-| `uart_byte_cycles` | 1040 (105 MHz / ~1 Mbaud, 10 bits x 104 clk; RX and TX) |
+| `uart_byte_cycles` | 800 (80 MHz / 1 Mbaud, 10 bits x 80 clk; RX and TX) |
 | `uart_rx_fifo` | 2048 (RX FIFO depth in bytes, fpu-memory docs/uart_protcol.md) |
 | `uart_tx_fifo` | 256 (TX FIFO depth in bytes, fpu-memory docs/uart_protcol.md) |
 | `server_delay` | 0 (clk from 0xaa leaving the wire to the first data byte starting; measure on board) |
-| `clk_mhz`      | 105 (Core main board build 2026-12-10; only for the seconds in the Stat Report) |
-| `miss_penalty` | 42 (43 clk request to data, measured on board at 80 MHz; 105 MHz value not measured) |
+| `clk_mhz`      | 80 (Core Pipeline 80 MHz build, also the clock miss_penalty was measured at; only for the seconds in the Stat Report) |
+| `miss_penalty` | 42 (43 clk request to data, measured on board at 80 MHz) |
 | `cache_ways`   | 1 (1 = direct-mapped; LRU replacement) |
 | `cache_offset_bits` | 4 (line = 1 << 4 = 16 B) |
 | `cache_index_bits`  | 11 (sets = 1 << 11; lines = sets x ways; 32 KiB, team memory_subsystem.sv) |

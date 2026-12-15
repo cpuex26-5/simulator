@@ -15,11 +15,11 @@ struct TimingConfig{
     uint64_t lat_floor = 2;    // fpu-memory floor_tb.sv LATENCY
     uint64_t lat_fbranch = 2;  // fbeq/fbne/fblt/fbge; not in the core yet, 沼野 expects 2 (2026-12-09)
     uint64_t lat_mmio = 1;   // MMIO access (UART/7seg), bypasses cache
-    uint64_t uart_byte_cycles = 1040;  // clk per UART byte, RX and TX: 105 MHz / ~1 Mbaud, 10 bits x 104 clk (Core scripts/create_project.tcl UART_CLK_PER_HALF_BIT = 52)
+    uint64_t uart_byte_cycles = 800;   // clk per UART byte, RX and TX: 80 MHz / 1 Mbaud, 10 bits x 80 clk (Core Pipeline/vivado/README.md UART_CLK_PER_HALF_BIT = 40)
     uint64_t uart_rx_fifo = 2048;      // RX FIFO depth in bytes (fpu-memory docs/uart_protcol.md); input the program has not read yet beyond it is lost
     uint64_t uart_tx_fifo = 256;       // TX FIFO depth in bytes (fpu-memory docs/uart_protcol.md); TX store stalls only when it is full
     uint64_t server_delay = 0;         // clk from 0xaa leaving the wire to the first data byte starting; unknown, measure on board
-    uint64_t clk_mhz = 105;            // FPGA clock (Core main board build 2026-12-10), only for the seconds in the Stat Report
+    uint64_t clk_mhz = 80;             // FPGA clock (Core Pipeline/vivado/README.md 80 MHz build, also the clock miss_penalty was measured at), only for the seconds in the Stat Report
     uint64_t miss_penalty = 42;        // extra clk of a miss over a hit: 43 clk request to data, measured on board at 80 MHz (水澤 2026-12-07)
     // cache: team fpu-memory memory_subsystem.sv (2026-12-10) = direct-mapped, 16 B line x 2048 = 32 KiB
     uint64_t cache_ways = 1;         // 1 = direct-mapped
