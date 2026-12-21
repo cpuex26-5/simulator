@@ -40,9 +40,10 @@ RasOp Branch::ras_op(const Decoded& d) {
 Prediction Branch::predict(uint32_t pc, uint64_t fetch_cycle) {
     apply_pending(fetch_cycle);                 // EX writes done before this fetch
 
-    uint32_t idx = (pc >> 2) & (BP_ENTRIES - 1);
-    uint32_t tag = pc >> (BP_INDEX_BITS + 2);
-    uint8_t pht_idx = gshare ? (idx ^ (ghr & ghr_mask)) : idx;
+    uint32_t idx = (pc >> 2) & (BTB_ENTRIES - 1);
+    uint32_t tag = pc >> (BTB_INDEX_BITS + 2);
+    uint8_t pht_idx = (pc >> 2) & (PHT_ENTRIES - 1);
+    if (gshare) pht_idx ^= ghr & ghr_mask;
     if (!enable) return {pc + 4, pht_idx, false};
 
     const BtbEntry& e = btb[idx];
@@ -95,8 +96,8 @@ void Branch::learn(const Pending& u) {
         else if (!u.taken && c > 0) c--;        // saturate at 00
         if (gshare) ghr = ((ghr << 1) | u.taken) & ghr_mask;
     }
-    uint32_t idx = (u.pc >> 2) & (BP_ENTRIES - 1);
-    btb[idx] = {true, u.pc >> (BP_INDEX_BITS + 2), u.target, u.kind};
+    uint32_t idx = (u.pc >> 2) & (BTB_ENTRIES - 1);
+    btb[idx] = {true, u.pc >> (BTB_INDEX_BITS + 2), u.target, u.kind};
 }
 
 // ---- RAS ----

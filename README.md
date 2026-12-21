@@ -195,7 +195,7 @@ IF predicts the next pc; EX checks it.
 
 | part | rule |
 | :-- | :-- |
-| BTB    | 256 entries, direct-mapped, index `pc[9:2]`, tag `pc[31:10]`, holds target + kind. Miss: predict `pc + 4` |
+| BTB    | 512 entries, direct-mapped, index `pc[10:2]`, tag `pc[31:11]`, holds target + kind. Miss: predict `pc + 4` |
 | PHT    | 256 x 2-bit counters, start `01`; taken if counter >= 2. Used only on BTB hit of a conditional branch |
 | Bimodal / GShare | PHT index `pc[9:2]` / `pc[9:2] ^ GHR` (last `ghr_width` branch outcomes) |
 | JAL    | BTB hit = always taken |
@@ -276,22 +276,22 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `lat_fcvt`     | 2 |
 | `lat_fmv`      | 1 |
 | `lat_fsgnj`    | 1 |
-| `lat_floor`    | 2 |
-| `lat_fbranch`  | 2 (fbeq/fbne/fblt/fbge; not in the core yet, 沼野 expects 2) |
+| `lat_floor`    | 1 |
+| `lat_fbranch`  | 1 (fbeq/fbne/fblt/fbge; compared in EX like the int branches) |
 | `lat_mmio`     | 1 |
-| `uart_byte_cycles` | 800 (80 MHz / 1 Mbaud, 10 bits x 80 clk; RX and TX) |
+| `uart_byte_cycles` | 1000 (100 MHz / 1 Mbaud, 10 bits x 100 clk; RX and TX) |
 | `uart_rx_fifo` | 2048 (RX FIFO depth in bytes, fpu-memory docs/uart_protcol.md) |
 | `uart_tx_fifo` | 256 (TX FIFO depth in bytes, fpu-memory docs/uart_protcol.md) |
 | `server_delay` | 0 (clk from 0xaa leaving the wire to the first data byte starting; measure on board) |
-| `clk_mhz`      | 80 (Core Pipeline 80 MHz build, also the clock miss_penalty was measured at; only for the seconds in the Stat Report) |
-| `miss_penalty` | 42 (43 clk request to data, measured on board at 80 MHz) |
-| `cache_ways`   | 1 (1 = direct-mapped; LRU replacement) |
-| `cache_offset_bits` | 4 (line = 1 << 4 = 16 B) |
-| `cache_index_bits`  | 11 (sets = 1 << 11; lines = sets x ways; 32 KiB, team memory_subsystem.sv) |
+| `clk_mhz`      | 100 (board min-rt run 2026-12-20; only for the seconds in the Stat Report) |
+| `miss_penalty` | 42 (43 clk request to data, measured on board at 80 MHz with 16 B lines; 64 B at 100 MHz not measured yet) |
+| `cache_ways`   | 2 (1 = direct-mapped; LRU replacement) |
+| `cache_offset_bits` | 6 (line = 1 << 6 = 64 B) |
+| `cache_index_bits`  | 8 (sets = 1 << 8 = 256; lines = sets x ways; 32 KiB, team memory_subsystem.sv) |
 | `forward`      | 1 |
 | `load_forward` | 0 (0 = load value from WB: 2 stalls, load->store data stalls too) |
 | `bp_enable`    | 1 (0 = every branch/jump waits for EX) |
-| `use_gshare`   | 0 (0 = Bimodal, 1 = GShare) |
+| `use_gshare`   | 1 (0 = Bimodal, 1 = GShare) |
 | `ghr_width`    | 8 (1..8) |
 | `ras_enable`   | 1 |
 | `ras_depth`    | 32 |

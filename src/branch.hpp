@@ -9,8 +9,9 @@
 // EX : resolve(...) -> learning queued, visible from cycle e[EX] (BTB/PHT/GHR written at EX).
 // RAS is not queued: read with older EX + ID ops already applied, so in-order update is exact.
 
-#define BP_ENTRIES      256     // BTB and PHT entries, fixed
-#define BP_INDEX_BITS   8       // index = pc[9:2]
+#define BTB_INDEX_BITS  9       // index = pc[10:2]
+#define BTB_ENTRIES     (1 << BTB_INDEX_BITS)   // 512, fixed
+#define PHT_ENTRIES     256     // index = pc[9:2], fixed
 
 enum class BrKind : uint8_t { NONE, BRANCH, JAL, RETURN, JALR };   // JALR = non-return JALR (never predicted)
 enum class RasOp  : uint8_t { NONE, PUSH, POP, POP_PUSH };
@@ -27,12 +28,12 @@ struct Branch {
     uint32_t ghr_mask;       // (1 << ghr_width) - 1
     uint32_t ras_depth;
 
-    // ---- BTB: direct-mapped, index pc[9:2], tag pc[31:10] ----
+    // ---- BTB: direct-mapped, index pc[10:2], tag pc[31:11] ----
     struct BtbEntry { bool valid = false; uint32_t tag = 0, target = 0; BrKind kind = BrKind::NONE; };
-    BtbEntry btb[BP_ENTRIES];
+    BtbEntry btb[BTB_ENTRIES];
 
     // ---- PHT: 2-bit saturating counters, reset 01 (weakly not taken) ----
-    uint8_t pht[BP_ENTRIES];
+    uint8_t pht[PHT_ENTRIES];
 
     // ---- GHR: last ghr_width resolved conditional-branch outcomes, newest in bit 0 ----
     uint32_t ghr = 0;
