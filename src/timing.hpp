@@ -15,6 +15,7 @@ struct OpTiming {
     RegFile dst = NO_DST;                   // rd
     Stage done = EX;                        // rd usable from e[done]
     uint64_t lat = 0;                       // EX latency
+    bool fpu = false;                       // runs in the FPU
 };
 
 struct Timing{
@@ -22,6 +23,9 @@ struct Timing{
     uint64_t b[5] = {0}, e[5] = {0};            // start/end time of 5-stage
     uint64_t pb[5] = {0}, pe[5] = {0};          // previous start/end time of 5-stage
     uint64_t ready[4][32] = {};                 // [RegFile][reg]: usable from; NO_SRC row stays 0, NO_DST row is never read
+    uint64_t dmem_ready = 0;                    // dcache / MMIO takes the next request from
+    uint64_t fpu_ready = 0;                     // result of the FPU op in flight usable, next FPU op may start
+    uint8_t fpu_rd = 0;                         // its fd
     // UART (TX FIFO + wire, RX arrival from server.py)
     std::deque<uint64_t> tx_start;              // wire start time of queued TX bytes not yet on the wire
     uint64_t tx_done = 0;                       // wire finishes the last queued TX byte

@@ -160,6 +160,7 @@ static const char *fname[32] = {
 ```
 b[s] = max(e[s-1], pb[s+1]);            // previous instruction must leave that stage already
 b[EX] = max(e[ID], pb[MEM], ready);     // all operands must be ready (except store)
+b[IF] = max(cycle, pb[ID] + 1 - lat_IF);    // IF1 and IF2 hold one instruction each
 e[s] = b[s] + lat;
 ```
 
@@ -175,8 +176,8 @@ b[MEM] = max(e[EX], pb[WB], ready[rs2])
 | :-- | :-- |
 | IF | `lat_IF` |
 | ID | `lat_ID` |
-| EX | int: `lat_alu` / fpu `lat_fadd`, `lat_fmul`, etc. |
-| MEM | load/store `lat_mem` (+ `miss_penalty` on cache miss); MMIO `lat_mmio`, no cache; store to UART_TX_DATA goes into the TX FIFO (`uart_tx_fifo` bytes, one byte per `uart_byte_cycles` on the wire, behind the boot loader's 0xaa with `-i`) and stalls only when the FIFO is full; load from UART_RX_DATA waits until the byte has arrived (loader's 0xaa done + `server_delay` + n x `uart_byte_cycles`); else `1` |
+| EX | int: `lat_alu`; FPU op with a float result: `1`, the FPU finishes it beside later instructions (one FPU op at a time); `fcvt.w.s`: `lat_fcvt` + 1 |
+| MEM | load/store `lat_mem` (+ `miss_penalty` on a load miss; a store miss does not wait). The dcache takes the next request 1 clk after a load hit's data, or `refill_busy` clk after a miss's first word; MMIO `lat_mmio`, no cache; store to UART_TX_DATA goes into the TX FIFO (`uart_tx_fifo` bytes, one byte per `uart_byte_cycles` on the wire, behind the boot loader's 0xaa with `-i`) and stalls only when the FIFO is full; load from UART_RX_DATA waits until the byte has arrived (loader's 0xaa done + `server_delay` + n x `uart_byte_cycles`); else `1` |
 | WB | `lat_WB` |
 
 ### Written reg is ready when:
@@ -184,12 +185,13 @@ b[MEM] = max(e[EX], pb[WB], ready[rs2])
 | :-- | :-- |
 | load                  | `e[MEM]` (`load_forward 0`: `e[WB]`) |
 | non-load              | `e[EX]` |
+| FPU op, float result  | `b[EX]` + `lat_*` + 1|
 | if no forwarding, all | `e[WB]` |
 
 ### Branch prediction / Next instruction cycle starts at:
 IF predicts the next pc; EX checks it.
 - branch / JAL / return, predicted next pc right: `b[IF] + 1` (0 bubbles)
-- branch / JAL / return, wrong:                   `e[EX]` (redirect, IF + ID flushed, 2 bubbles)
+- branch / JAL / return, wrong:                   `e[EX]` (redirect, IF1 + IF2 + ID flushed, 3 bubbles)
 - other JALR (never predicted):                   `e[EX]`
 - else:                                           `b[IF] + 1`
 
@@ -231,7 +233,7 @@ Keys appear only when measured: without `-t` only `instr_count` and `config`; `u
     ...
   },
   "config": {
-    "lat_IF": 1,
+    "lat_IF": 2,
     ...
   }
 }
@@ -257,13 +259,13 @@ add ..x5     IF  ID  --  --  EX  MEM     ready[x5] = e[WB] = 5
 This is for model behaviour description. **Real hardware build can focus only 1~3.**
 
 #### Core, 2026-11-23
-`load_forward 0`: rows 2 and 3 off, a load's value reaches the consumer only through WB (row 4), so `lw x5`→`add.. x5` and `lw x5`→`sw x5` both get 2 bubbles. Store data then waits in EX like other operands.
+`load_forward 0`: rows 2 and 3 off, a load's value reaches the consumer only through WB (row 4), so `lw x5`→`add.. x5` gets 2 bubbles and `lw x5`→`sw x5` 1 (store data is needed only at MEM).
 
 ### Config
 `config/timing.cfg` (missing keys keep defaults in `config.hpp`)
 | key | val |
 | :-- | :-- |
-| `lat_IF`       | 1 |
+| `lat_IF`       | 2 (IF1, IF2) |
 | `lat_ID`       | 1 |
 | `lat_alu`      | 1 |
 | `lat_mem`      | 1 |
@@ -284,12 +286,13 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 | `uart_tx_fifo` | 256 (TX FIFO depth in bytes, fpu-memory docs/uart_protcol.md) |
 | `server_delay` | 0 (clk from 0xaa leaving the wire to the first data byte starting; measure on board) |
 | `clk_mhz`      | 100 (board min-rt run 2026-12-20; only for the seconds in the Stat Report) |
-| `miss_penalty` | 42 (43 clk request to data, measured on board at 80 MHz with 16 B lines; 64 B at 100 MHz not measured yet) |
+| `miss_penalty` | 51 (52 clk request to data, measured on board at 100 MHz with 64 B lines, 2026-12-21) |
+| `refill_busy`  | 6 (clk after the first word of a miss until the dcache takes the next request; measured on board at 100 MHz, 2026-12-21) |
 | `cache_ways`   | 2 (1 = direct-mapped; LRU replacement) |
 | `cache_offset_bits` | 6 (line = 1 << 6 = 64 B) |
 | `cache_index_bits`  | 8 (sets = 1 << 8 = 256; lines = sets x ways; 32 KiB, team memory_subsystem.sv) |
 | `forward`      | 1 |
-| `load_forward` | 0 (0 = load value from WB: 2 stalls, load->store data stalls too) |
+| `load_forward` | 0 (0 = load value from WB: 2 stalls, load->store data 1 stall) |
 | `bp_enable`    | 1 (0 = every branch/jump waits for EX) |
 | `use_gshare`   | 1 (0 = Bimodal, 1 = GShare) |
 | `ghr_width`    | 8 (1..8) |

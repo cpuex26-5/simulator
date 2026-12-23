@@ -47,7 +47,7 @@ const vector<pair<const char*, uint64_t TimingConfig::*>> &TimingConfig::keys() 
         {"lat_mmio", &TimingConfig::lat_mmio}, {"uart_byte_cycles", &TimingConfig::uart_byte_cycles}, {"uart_rx_fifo", &TimingConfig::uart_rx_fifo},
         {"uart_tx_fifo", &TimingConfig::uart_tx_fifo},
         {"server_delay", &TimingConfig::server_delay}, {"clk_mhz", &TimingConfig::clk_mhz},
-        {"miss_penalty", &TimingConfig::miss_penalty}, {"forward", &TimingConfig::forward}, {"load_forward", &TimingConfig::load_forward},
+        {"miss_penalty", &TimingConfig::miss_penalty}, {"refill_busy", &TimingConfig::refill_busy}, {"forward", &TimingConfig::forward}, {"load_forward", &TimingConfig::load_forward},
         {"cache_ways", &TimingConfig::cache_ways}, {"cache_offset_bits", &TimingConfig::cache_offset_bits}, {"cache_index_bits", &TimingConfig::cache_index_bits},
         {"bp_enable", &TimingConfig::bp_enable}, {"use_gshare", &TimingConfig::use_gshare}, {"ghr_width", &TimingConfig::ghr_width},
         {"ras_enable", &TimingConfig::ras_enable}, {"ras_depth", &TimingConfig::ras_depth}

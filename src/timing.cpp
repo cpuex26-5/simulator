@@ -4,12 +4,15 @@
 #include <initializer_list>
 #include "mmio.hpp"
 
+// clk from an FPU result to its first user: the user reads it in ID in the clock it comes out, enters EX one later (Core pipeline_core.sv id_wait_fp)
+#define FPU_RESULT_CLK 1
+
 // one row per op: sources, destination, EX latency
 Timing::Timing() {
-    const bool load_fwd = cfg.forward && cfg.load_forward;   // load value from MEM; off = from WB only, store waits for its data in EX too
+    const bool load_fwd = cfg.forward && cfg.load_forward;   // load value from MEM; off = from WB only
     const Stage alu = cfg.forward ? EX : WB, load = load_fwd ? MEM : WB;
     auto set = [&](std::initializer_list<Op> ops, OpTiming t) { for (Op op : ops) op_timing[(int)op] = t; };
-    auto store = [&](RegFile data) { return OpTiming{X, load_fwd ? NO_SRC : data, data, NO_DST, EX, cfg.lat_alu}; };
+    auto store = [&](RegFile data) { return OpTiming{X, cfg.forward ? NO_SRC : data, data, NO_DST, EX, cfg.lat_alu}; };   // store data: needed at MEM (forwarded), no forwarding = in EX
 
     //                                                                   ex1     ex2     mem2    dst     done  lat
     set({Op::LW},                                                       {X,      NO_SRC, NO_SRC, X,      load, cfg.lat_alu});
@@ -37,6 +40,9 @@ Timing::Timing() {
     set({Op::FBEQ, Op::FBNE, Op::FBLT, Op::FBGE},                       {F,      F,      NO_SRC, NO_DST, EX,   cfg.lat_fbranch});
     set({Op::FLUI},                                                     {NO_SRC, NO_SRC, NO_SRC, F,      alu,  cfg.lat_fmv});
     set({Op::FLHI},                                                     {F,      NO_SRC, NO_SRC, F,      alu,  cfg.lat_fmv});
+    // ops of the FPU (fp_exec.sv); FP compares, sign ops and moves run in the ALU
+    for (Op op : {Op::FADD, Op::FSUB, Op::FMUL, Op::FDIV, Op::FSQRT, Op::FMIN, Op::FMAX, Op::FCVT_W_S, Op::FCVT_S_W, Op::FLOOR})
+        op_timing[(int)op].fpu = true;
     // FENCE, ECALL, EBREAK, INVALID: no registers, 0 EX latency (default row)
 }
 
@@ -51,7 +57,7 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     instr_cnt[(int)d.op]++;
 
     // 1. IF
-    b[IF] = std::max(cycle, pb[ID]);
+    b[IF] = std::max(cycle, pb[ID] + 1 - cfg.lat_IF);           // IF1, IF2 hold one instr each
     e[IF] = b[IF] + cfg.lat_IF;
 
     // 2. ID
@@ -61,37 +67,49 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     // 3. EX, start when operands are ready
     const OpTiming& t = op_timing[(int)d.op];
     b[EX] = std::max({e[ID], pb[MEM], ready[t.ex1][d.rs1], ready[t.ex2][d.rs2]});
-    e[EX] = b[EX] + t.lat;
+    if (t.fpu || (t.dst == F && d.rd == fpu_rd) || (t.mem2 == F && d.rs2 == fpu_rd))
+        b[EX] = std::max(b[EX], fpu_ready);     // one FPU op at a time; same fd and store data wait for its result too
+    const bool fpu_alone = t.fpu && t.dst == F; // leaves EX at once, FPU finishes it beside later instrs (int rd: stays in EX)
+    e[EX] = b[EX] + (fpu_alone ? 1 : t.fpu ? t.lat + FPU_RESULT_CLK : t.lat);
 
     // 4. MEM   
     b[MEM] = std::max({e[EX], pb[WB], ready[t.mem2][d.rs2]});     // load->store with same rs2 can forwarding MEM->MEM
     if (info.is_mem) {
+        const uint64_t at = std::max(b[MEM], dmem_ready);       // dcache / MMIO takes the request
+        const bool load = !info.is_store;
+        uint64_t rsp = at + cfg.lat_mem;                        // load data out
         if (info.mem_addr == UART_TX_DATA && d.op == Op::SW) {   // TX store: into the TX FIFO, stalls only when full
-            uint64_t at = b[MEM];
-            while (!tx_start.empty() && tx_start.front() <= at) tx_start.pop_front();   // those bytes already left the FIFO
-            if (tx_start.size() >= cfg.uart_tx_fifo) { at = tx_start.front(); tx_start.pop_front(); }   // full: wait until one leaves
-            e[MEM] = at + cfg.lat_mmio;
+            uint64_t put = at;
+            while (!tx_start.empty() && tx_start.front() <= put) tx_start.pop_front();  // those bytes already left the FIFO
+            if (tx_start.size() >= cfg.uart_tx_fifo) { put = tx_start.front(); tx_start.pop_front(); }   // full: wait until one leaves
+            rsp = e[MEM] = put + cfg.lat_mmio;
             uint64_t start = std::max(e[MEM], tx_done);
             tx_start.push_back(start);
             tx_done = start + cfg.uart_byte_cycles;
         }
         else if (info.mem_addr == UART_RX_DATA && d.op == Op::LW && uart_rx_size()) {   // (no input: plain MMIO below)   // RX load: blocks until the byte has arrived
             uint64_t arrive = aa_done + cfg.server_delay + (rx_k + 1) * cfg.uart_byte_cycles;   // server sends back to back
-            e[MEM] = std::max(b[MEM], arrive) + cfg.lat_mmio;
+            rsp = e[MEM] = std::max(at, arrive) + cfg.lat_mmio;
             if (!overrun_warned && rx_k + cfg.uart_rx_fifo < uart_rx_size()
-                && aa_done + cfg.server_delay + (rx_k + 1 + cfg.uart_rx_fifo) * cfg.uart_byte_cycles <= b[MEM]) {
+                && aa_done + cfg.server_delay + (rx_k + 1 + cfg.uart_rx_fifo) * cfg.uart_byte_cycles <= at) {
                 fprintf(stderr, "uart: RX FIFO overrun at input byte %llu (cycle %llu): board would lose input\n",
-                        (unsigned long long)rx_k, (unsigned long long)b[MEM]);
+                        (unsigned long long)rx_k, (unsigned long long)at);
                 overrun_warned = true;
                 abnormal = true;            // board fails: input lost, exit status 2 (run goes on)
             }
             rx_k++;
         }
         else if (info.mem_addr >= 0xffff0000)   // MMIO 
-            e[MEM] = b[MEM] + cfg.lat_mmio;
-        else if (!cache.access(info.mem_addr))  // cache miss
-            e[MEM] = b[MEM] + cfg.lat_mem + cfg.miss_penalty;
-        else e[MEM] = b[MEM] + cfg.lat_mem;     // cache hit
+            rsp = e[MEM] = at + cfg.lat_mmio;
+        else if (!cache.access(info.mem_addr)) {    // cache miss: load waits for its word, store does not wait
+            rsp += cfg.miss_penalty;
+            e[MEM] = load ? rsp : at + cfg.lat_mem;
+        }
+        else e[MEM] = rsp;                      // cache hit
+
+        // next request: a load blocks the port in its response clock, a miss until the whole line is in
+        const bool miss = rsp > at + cfg.lat_mem && info.mem_addr < 0xffff0000;
+        dmem_ready = miss ? rsp + cfg.refill_busy : load ? rsp + 1 : e[MEM];
     }
     else e[MEM] = b[MEM] + 1;       // not MEM, just pass through
 
@@ -100,7 +118,12 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
     e[WB] = b[WB] + cfg.lat_WB;
 
     // Result ready: destination register usable from e[EX] / e[MEM] (load) / e[WB] (no forwarding)
-    ready[t.dst][d.rd] = std::max(ready[t.dst][d.rd], e[t.done]);
+    if (fpu_alone) {
+        fpu_ready = b[EX] + t.lat + FPU_RESULT_CLK;
+        fpu_rd = d.rd;
+        ready[F][d.rd] = fpu_ready;
+    }
+    else ready[t.dst][d.rd] = std::max(ready[t.dst][d.rd], e[t.done]);
     ready[X][0] = 0;    // x0 always ready (f0 is a normal register)
 
     // Next instr cycle, branch penalty
@@ -110,7 +133,7 @@ void Timing::account(const Decoded& d, const ExecInfo& info) {
         Prediction p = branch.predict(info.pc, b[IF]);              // at own IF: sees learning visible by b[IF]
         branch.resolve(d, kind, p, info.pc, info.next_pc, info.taken, e[EX]);   // learning visible from e[EX]
         bool hit = branch.enable && kind != BrKind::JALR && p.next_pc == info.next_pc;
-        cycle = hit ? b[IF] + 1 : e[EX];                            // right: 0 bubbles; wrong: redirect at EX (IF, ID flushed)
+        cycle = hit ? b[IF] + 1 : e[EX];                            // right: 0 bubbles; wrong: redirect at EX (IF1, IF2, ID flushed)
     }
 
     for (int i=0; i<5; i++) pb[i] = b[i], pe[i] = e[i]; 
