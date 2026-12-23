@@ -8,7 +8,7 @@
 #define FPU_RESULT_CLK 1
 
 // one row per op: sources, destination, EX latency
-Timing::Timing() {
+Timing::Timing(const char *config) : cfg(config) {
     const bool load_fwd = cfg.forward && cfg.load_forward;   // load value from MEM; off = from WB only
     const Stage alu = cfg.forward ? EX : WB, load = load_fwd ? MEM : WB;
     auto set = [&](std::initializer_list<Op> ops, OpTiming t) { for (Op op : ops) op_timing[(int)op] = t; };

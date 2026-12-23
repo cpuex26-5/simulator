@@ -39,7 +39,7 @@ struct Timing{
     Cache cache{cfg};
     OpTiming op_timing[(int)Op::INVALID + 1];
 
-    Timing();
+    Timing(const char *config = nullptr);       // config: --config FILE, nullptr = timing.cfg
 
     void account(const Decoded& d, const ExecInfo& info);
     void loader_aa();                           // boot loader sends 0xaa as the CPU starts (cycle 0); call before the first account()

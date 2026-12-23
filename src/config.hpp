@@ -36,7 +36,7 @@ struct TimingConfig{
     uint64_t ras_enable = 1; // return address stack
     uint64_t ras_depth = 32; // >= 1
 
-    TimingConfig();   // auto load config file (timing.cfg)
+    TimingConfig(const char *file = nullptr);   // auto load config file (timing.cfg), or --config FILE
 
     // every timing.cfg key (name, field), in timing.cfg order: load, Stat Report and --json all read this one table
     static const std::vector<std::pair<const char*, uint64_t TimingConfig::*>> &keys();
@@ -46,5 +46,5 @@ struct OptConfig{
     bool timing = false, log = false, debug = false;
     bool stat_sort = true;      // per-instr count: 1 = most executed first, 0 = enum order (diff two runs)
 
-    OptConfig();    // auto load config file (opt.cfg)
+    OptConfig(const char *file = nullptr);    // auto load config file (opt.cfg), or --config FILE
 };

@@ -11,6 +11,8 @@
 #include <cstdarg>
 #include <chrono>
 #include <iomanip>
+#include <fstream>
+#include <sys/stat.h>
 #include "sim.hpp"
 #include "loader.hpp"
 #include "decode.hpp"
@@ -50,6 +52,7 @@ static void usage(const char *prog, FILE *out) {
         "Run FILE in the simulator.\n"
         "\n"
         "Options:\n"
+        "  --config FILE      read timing.cfg and opt.cfg keys from FILE, not from config/\n"
         "  -t, --timing[=SUB] count cycle timing; SUB: sort / nosort (per-instr count order,\n"
         "                     default: stat_sort in opt.cfg), e.g. -t=nosort\n"
         "  -d, --debug        interactive debug mode\n"
@@ -78,9 +81,7 @@ static string program_file(const char *path, const char *ext) {
 int main(int argc, char **argv)
 {
     auto wall_start = chrono::steady_clock::now();     // sim run time: main entry
-    Timing timing;
     Log log;
-    OptConfig opt;              // default config in opt.cfg
     Debugger dbg;
 
     dmem = (uint8_t*) calloc(DMEM_BYTES, 1);
@@ -96,6 +97,7 @@ int main(int argc, char **argv)
         {"max-instr", required_argument, NULL, 'n'},
         {"json",    optional_argument, NULL, 'j'},
         {"help",    no_argument,       NULL, 'h'},
+        {"config",  required_argument, NULL, 'c'},      // long only
 
         // {"fast",    no_argument,  &opt.mode,  1},
         // {"slow",    no_argument,  &opt.mode,  2},
@@ -110,10 +112,13 @@ int main(int argc, char **argv)
     uint64_t max_instr = 0;                 // -n: 0 = no limit
     bool json = false;                      // -j given
     const char *jsonpath = nullptr;         // -j=FILE; nullptr = <program>.json
+    const char *cfgpath = nullptr;          // --config FILE; nullptr = config/timing.cfg + config/opt.cfg
+    bool t_flag = false, d_flag = false, l_flag = false;    // applied over the config file after the loop
+    int sort_flag = -1;                     // -t=sort 1 / nosort 0, -1 = not given
     while ((c = getopt_long(argc, argv, "t::dl::i:o:n:j::h", longopts, NULL)) != -1) {
         switch (c) {
         case 't': {
-            opt.timing = true;
+            t_flag = true;
             if (!optarg) break;
             // suboptions, comma separated (getsubopt): -t=nosort, -tnosort, --timing=nosort
             char *const subopts[] = {(char *)"sort", (char *)"nosort", NULL};
@@ -121,15 +126,15 @@ int main(int argc, char **argv)
             while (*s) {
                 string tok(s, strcspn(s, ","));         // for the error message
                 switch (getsubopt(&s, subopts, &val)) {
-                case 0:  opt.stat_sort = true;  break;
-                case 1:  opt.stat_sort = false; break;
+                case 0:  sort_flag = 1; break;
+                case 1:  sort_flag = 0; break;
                 default: cerr << "unknown -t suboption: " << tok << "\n"; usage(argv[0], stderr); return 1;
                 }
             }
             break;
         }
-        case 'd': opt.debug = true; break;
-        case 'l': opt.log = true; logpath = optarg ? optarg : "trace.log"; break;
+        case 'd': d_flag = true; break;
+        case 'l': l_flag = true; logpath = optarg ? optarg : "trace.log"; break;
         case 'i': inpath = optarg; break;
         case 'o': outpath = optarg; break;
         case 'n': {
@@ -147,11 +152,24 @@ int main(int argc, char **argv)
         case 'j': json = true; jsonpath = optarg ? optarg + (optarg[0] == '=') : nullptr; break;   // -j=x: short option keeps the '='
 
         case 'h': usage(argv[0], stdout); return 0;
+        case 'c': cfgpath = optarg; break;
         default:  usage(argv[0], stderr); return 1;     // '?' = unknown flag, error already printed
         }
     }
     if (optind >= argc) { usage(argv[0], stderr); return 1; }
     const char *path = argv[optind];        // first non-flag argument
+
+    // --config FILE must be a readable regular file (it is read twice); the default files may be missing
+    struct stat st;
+    if (cfgpath && !(stat(cfgpath, &st) == 0 && S_ISREG(st.st_mode) && ifstream(cfgpath))) {
+        cerr << "cannot open config file: " << cfgpath << "\n"; return 1;
+    }
+    Timing timing(cfgpath);
+    OptConfig opt(cfgpath);     // default config in opt.cfg
+    opt.timing |= t_flag;       // command-line flags override the config file
+    opt.debug  |= d_flag;
+    opt.log    |= l_flag;
+    if (sort_flag >= 0) opt.stat_sort = sort_flag;
 
     // debug mode: program output (UART TX) to <program>.out, so it never draws over the debug screen
     string outdefault = program_file(path, ".out");

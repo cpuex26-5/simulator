@@ -8,8 +8,23 @@
 #include <utility>
 using namespace std;
 
-template <class T>
-static void load_config(const char *path, const vector<pair<const char*, T*>> &keys) {
+template <class V>
+static bool has_key(const V &keys, const string &k) {
+    for (auto &kv : keys) if (k == kv.first) return true;
+    return false;
+}
+
+// every opt.cfg key (name, field)
+static const vector<pair<const char*, bool OptConfig::*>> &opt_keys() {
+    static const vector<pair<const char*, bool OptConfig::*>> k = {
+        {"timing", &OptConfig::timing}, {"log", &OptConfig::log}, {"debug", &OptConfig::debug}, {"stat_sort", &OptConfig::stat_sort}
+    };
+    return k;
+}
+
+// skip(key) true = the key is left to the other reader of the same file (--config)
+template <class T, class Skip>
+static void load_config(const char *path, const vector<pair<const char*, T*>> &keys, Skip skip) {
     ifstream in(path);
     if (!in) { fprintf(stderr, "%s not found, using defaults\n", path); return; }
 
@@ -19,6 +34,7 @@ static void load_config(const char *path, const vector<pair<const char*, T*>> &k
         istringstream iss(line.substr(0, line.find('#')));
         string k;
         if (!(iss >> k)) continue;      // blank or comment-only line
+        if (skip(k)) continue;
 
         uint64_t v;
         string junk;
@@ -55,14 +71,17 @@ const vector<pair<const char*, uint64_t TimingConfig::*>> &TimingConfig::keys() 
     return k;
 }
 
-TimingConfig::TimingConfig() {
+// --config FILE holds both kinds of keys: the timing reader skips option keys and warns unknown keys, the option reader takes only its own
+TimingConfig::TimingConfig(const char *file) {
     vector<pair<const char*, uint64_t*>> fields;          // member pointer -> this object's field
     for (auto &[name, field] : keys()) fields.push_back({name, &(this->*field)});
-    load_config<uint64_t>(TIME_CONFIG_PATH, fields);
+    load_config<uint64_t>(file ? file : TIME_CONFIG_PATH, fields,
+                          [file](const string &k) { return file && has_key(opt_keys(), k); });
 }
 
-OptConfig::OptConfig() {
-    load_config<bool>(OPT_CONFIG_PATH, {
-        {"timing", &timing}, {"log", &log}, {"debug", &debug}, {"stat_sort", &stat_sort}
-    });
+OptConfig::OptConfig(const char *file) {
+    vector<pair<const char*, bool*>> fields;              // member pointer -> this object's field
+    for (auto &[name, field] : opt_keys()) fields.push_back({name, &(this->*field)});
+    load_config<bool>(file ? file : OPT_CONFIG_PATH, fields,
+                      [file, &fields](const string &k) { return file && !has_key(fields, k); });
 }

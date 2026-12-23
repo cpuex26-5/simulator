@@ -26,6 +26,7 @@
 | :-- | :-- |
 | -t, --timing[=SUB] | count cycle timing; SUB `sort` / `nosort` = per-instr count order (overrides `stat_sort`), e.g. `-t=nosort` |
 | -d, --debug       | interactive debug mode |
+| --config FILE     | read the `timing.cfg` and `opt.cfg` keys from FILE (see Config) |
 | -l, --log[=FILE]  | write trace to FILE, default to trace.log |
 | -i, --input FILE  | UART input (RX) from FILE, default: no input; `.sld`/`.txt` converted like `server.py` (see Output location) |
 | -o, --output FILE | UART output (TX) to FILE, default: stdout (`-d`: prog.out) |
@@ -263,6 +264,9 @@ This is for model behaviour description. **Real hardware build can focus only 1~
 
 ### Config
 `config/timing.cfg` (missing keys keep defaults in `config.hpp`)
+
+`--config=FILE` (or `--config FILE`) reads FILE instead of `config/timing.cfg` and `config/opt.cfg`. FILE may hold the keys of both (`timing`, `log`, `debug`, `stat_sort` are the `opt.cfg` keys); command-line flags still override it. If FILE cannot be opened the sim exits with status 1.
+
 | key | val |
 | :-- | :-- |
 | `lat_IF`       | 2 (IF1, IF2) |
